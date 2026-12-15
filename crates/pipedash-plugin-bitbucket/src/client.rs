@@ -70,7 +70,8 @@ impl BitbucketClient {
                 break;
             }
 
-            let paginated: BitbucketPaginatedResponse<WorkspaceAccess> = self.get_json(&url).await?;
+            let paginated: BitbucketPaginatedResponse<WorkspaceAccess> =
+                self.get_json(&url).await?;
 
             all_workspaces.extend(paginated.values.into_iter().map(|a| a.workspace));
             next_url = paginated.next;
@@ -93,7 +94,8 @@ impl BitbucketClient {
     pub async fn list_all_repositories(
         &self, params: &PaginationParams,
     ) -> PluginResult<PaginatedResponse<Repository>> {
-        // ponytail: refetches every workspace for each page, cache if large accounts are slow
+        // ponytail: refetches every workspace for each page, cache if large
+        // accounts are slow
         const MAX_PAGES: usize = 50;
         let mut repos: Vec<Repository> = Vec::new();
 
@@ -118,8 +120,15 @@ impl BitbucketClient {
         }
 
         let total_count = repos.len();
-        let start = params.page.saturating_sub(1).saturating_mul(params.page_size);
-        let items = repos.into_iter().skip(start).take(params.page_size).collect();
+        let start = params
+            .page
+            .saturating_sub(1)
+            .saturating_mul(params.page_size);
+        let items = repos
+            .into_iter()
+            .skip(start)
+            .take(params.page_size)
+            .collect();
 
         Ok(PaginatedResponse::new(
             items,
