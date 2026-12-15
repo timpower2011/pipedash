@@ -81,7 +81,15 @@ async fn serve_runs(total: i64) -> (BitbucketPlugin, mpsc::Receiver<String>) {
                     )
                 }
                 (true, "/repositories/ws/denied") => ("401 Unauthorized", "{}".to_string()),
-                (true, "/repositories") => (
+                (true, "/user/workspaces") => (
+                    "200 OK",
+                    serde_json::json!({
+                        "values": [{"workspace": {"uuid": "{ws}", "slug": "ws"}}],
+                        "pagelen": 100
+                    })
+                    .to_string(),
+                ),
+                (true, "/repositories/ws") => (
                     "200 OK",
                     serde_json::json!({
                         "values": [repo("repo"), repo("empty"), repo("configured")],
@@ -804,4 +812,22 @@ async fn cursors_of_another_step_or_shape_restart_without_a_range_request() {
         storage_requests(&log),
         [(None, None), (None, None), (None, None)]
     );
+}
+
+#[tokio::test]
+async fn workspaces_and_repositories_come_from_the_workspace_scoped_apis() {
+    let (plugin, requests) = serve_runs(3).await;
+
+    let organizations = plugin.fetch_organizations_impl().await.unwrap();
+    let available = plugin.fetch_available_pipelines_impl(None).await.unwrap();
+
+    assert_eq!(organizations[0].name, "ws");
+    assert_eq!(available.items.len(), 3);
+    let lines: Vec<_> = requests.try_iter().collect();
+    assert!(lines
+        .iter()
+        .any(|line| line.starts_with("GET /user/workspaces?")));
+    assert!(lines
+        .iter()
+        .any(|line| line.starts_with("GET /repositories/ws?role=member")));
 }

@@ -19,7 +19,14 @@ pub struct User {
 pub struct Workspace {
     pub uuid: String,
     pub slug: String,
+    // /user/workspaces omits the name
+    #[serde(default)]
     pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceAccess {
+    pub workspace: Workspace,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

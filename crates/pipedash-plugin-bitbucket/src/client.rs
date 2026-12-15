@@ -30,6 +30,7 @@ use crate::types::{
     TriggerPipelineRequest,
     User,
     Workspace,
+    WorkspaceAccess,
 };
 
 pub struct BitbucketClient {
@@ -60,7 +61,7 @@ impl BitbucketClient {
 
     pub async fn list_workspaces(&self) -> PluginResult<Vec<Workspace>> {
         let mut all_workspaces = Vec::new();
-        let mut next_url = Some(format!("{}/workspaces?pagelen=100", self.api_url));
+        let mut next_url = Some(format!("{}/user/workspaces?pagelen=100", self.api_url));
         const MAX_PAGES: usize = 10;
         let mut page_count = 0;
 
@@ -69,9 +70,9 @@ impl BitbucketClient {
                 break;
             }
 
-            let paginated: BitbucketPaginatedResponse<Workspace> = self.get_json(&url).await?;
+            let paginated: BitbucketPaginatedResponse<WorkspaceAccess> = self.get_json(&url).await?;
 
-            all_workspaces.extend(paginated.values);
+            all_workspaces.extend(paginated.values.into_iter().map(|a| a.workspace));
             next_url = paginated.next;
             page_count += 1;
         }
@@ -92,11 +93,40 @@ impl BitbucketClient {
     pub async fn list_all_repositories(
         &self, params: &PaginationParams,
     ) -> PluginResult<PaginatedResponse<Repository>> {
-        let url = format!(
-            "{}/repositories?role=member&pagelen={}&page={}",
-            self.api_url, params.page_size, params.page
-        );
-        self.repository_page(&url, params).await
+        // ponytail: refetches every workspace for each page, cache if large accounts are slow
+        const MAX_PAGES: usize = 50;
+        let mut repos: Vec<Repository> = Vec::new();
+
+        for workspace in self.list_workspaces().await? {
+            let mut next_url = Some(format!(
+                "{}/repositories/{}?role=member&pagelen=100",
+                self.api_url, workspace.slug
+            ));
+            let mut page_count = 0;
+
+            while let Some(url) = next_url.take() {
+                if page_count >= MAX_PAGES {
+                    break;
+                }
+
+                let paginated: BitbucketPaginatedResponse<Repository> = self.get_json(&url).await?;
+
+                repos.extend(paginated.values);
+                next_url = paginated.next;
+                page_count += 1;
+            }
+        }
+
+        let total_count = repos.len();
+        let start = params.page.saturating_sub(1).saturating_mul(params.page_size);
+        let items = repos.into_iter().skip(start).take(params.page_size).collect();
+
+        Ok(PaginatedResponse::new(
+            items,
+            params.page,
+            params.page_size,
+            total_count,
+        ))
     }
 
     pub async fn get_repository(&self, full_name: &str) -> PluginResult<Repository> {

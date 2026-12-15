@@ -56,7 +56,11 @@ impl BitbucketPlugin {
             .into_iter()
             .map(|w| Organization {
                 id: w.uuid,
-                name: w.name,
+                name: if w.name.is_empty() {
+                    w.slug.clone()
+                } else {
+                    w.name
+                },
                 description: Some(w.slug),
             })
             .collect())
