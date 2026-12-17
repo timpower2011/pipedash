@@ -19,7 +19,7 @@ use crate::domain::{
 
 const ROLES: [&str; 3] = ["viewer", "operator", "admin"];
 const TOUCH_INTERVAL_SECONDS: i64 = 60;
-const COLUMNS: &str = "email, role, first_seen_at, last_seen_at, updated_by";
+const COLUMNS: &str = "email, role, first_seen_at, last_seen_at, updated_by, updated_at";
 
 type Row = (
     String,
@@ -27,6 +27,7 @@ type Row = (
     DateTime<Utc>,
     Option<DateTime<Utc>>,
     Option<String>,
+    DateTime<Utc>,
 );
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,10 +37,11 @@ pub struct UserRole {
     pub first_seen_at: DateTime<Utc>,
     pub last_seen_at: Option<DateTime<Utc>>,
     pub updated_by: Option<String>,
+    pub updated_at: DateTime<Utc>,
 }
 
 fn user_role(row: Row) -> UserRole {
-    let (email, role, first_seen_at, last_seen_at, updated_by) = row;
+    let (email, role, first_seen_at, last_seen_at, updated_by, updated_at) = row;
 
     UserRole {
         email,
@@ -47,6 +49,7 @@ fn user_role(row: Row) -> UserRole {
         first_seen_at,
         last_seen_at,
         updated_by,
+        updated_at,
     }
 }
 
@@ -82,6 +85,9 @@ impl UserRoleRepository {
     }
 
     pub async fn get_or_create_viewer(&self, email: &str) -> DomainResult<UserRole> {
+        if let Some(row) = self.get(email).await? {
+            return Ok(row);
+        }
         let sql = format!(
             "INSERT INTO user_roles (email, role, first_seen_at, updated_at) VALUES ({}) \
              ON CONFLICT (email) DO NOTHING",
@@ -99,6 +105,19 @@ impl UserRoleRepository {
         self.get(email)
             .await?
             .ok_or_else(|| DomainError::NotFound(format!("User role not found: {email}")))
+    }
+
+    pub async fn seen(&self, email: &str) -> DomainResult<UserRole> {
+        let row = self.get_or_create_viewer(email).await?;
+        let fresh_after = Utc::now() - Duration::seconds(TOUCH_INTERVAL_SECONDS);
+        if row.last_seen_at.is_some_and(|seen| seen >= fresh_after) {
+            return Ok(row);
+        }
+        if let Err(error) = self.touch(email).await {
+            tracing::warn!(%error, "Failed to record when a user was last seen");
+        }
+
+        Ok(row)
     }
 
     pub async fn touch(&self, email: &str) -> DomainResult<()> {
@@ -144,6 +163,30 @@ impl UserRoleRepository {
             BindValue::Timestamp(now),
         ];
         execute_bound(&self.pool, &sql, &values).await?;
+
+        Ok(())
+    }
+
+    pub async fn import(&self, rows: &[UserRole]) -> DomainResult<()> {
+        let sql = format!(
+            "INSERT INTO user_roles ({COLUMNS}) VALUES ({}) ON CONFLICT (email) DO UPDATE SET \
+             role = excluded.role, first_seen_at = excluded.first_seen_at, \
+             last_seen_at = excluded.last_seen_at, updated_by = excluded.updated_by, \
+             updated_at = excluded.updated_at",
+            self.pool.placeholders(6)
+        );
+        for row in rows {
+            check_role(&row.role)?;
+            let values = [
+                BindValue::Text(&row.email),
+                BindValue::Text(&row.role),
+                BindValue::Timestamp(row.first_seen_at),
+                BindValue::OptTimestamp(row.last_seen_at),
+                BindValue::OptText(row.updated_by.as_deref()),
+                BindValue::Timestamp(row.updated_at),
+            ];
+            execute_bound(&self.pool, &sql, &values).await?;
+        }
 
         Ok(())
     }

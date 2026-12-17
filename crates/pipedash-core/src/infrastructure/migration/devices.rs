@@ -11,6 +11,7 @@ use crate::infrastructure::database::{
     DevicePushRepository,
     DeviceRepository,
     PushRepository,
+    UserRoleRepository,
 };
 
 impl MigrationOrchestrator {
@@ -68,6 +69,20 @@ impl MigrationOrchestrator {
             "[Migration] Migrated {} device push registrations",
             pushes.len()
         );
+
+        let roles = UserRoleRepository::new(self.source_pool.clone())
+            .list()
+            .await?;
+        let target_roles = UserRoleRepository::new(target_manager.database_pool());
+        target_roles.import(&roles).await?;
+        if options.clean_target {
+            for stale in target_roles.list().await? {
+                if !roles.iter().any(|r| r.email == stale.email) {
+                    target_roles.delete(&stale.email).await?;
+                }
+            }
+        }
+        tracing::info!("[Migration] Migrated {} user roles", roles.len());
 
         Ok(())
     }

@@ -271,6 +271,57 @@ async fn roles_off_ignores_proxy_headers() {
 }
 
 #[tokio::test]
+async fn roles_on_without_an_api_token_still_needs_the_proxy() {
+    let host = crate::test_support::server("routes-roles-no-token").await;
+    let roles_off = crate::app(host.state.clone(), None);
+    let config = RbacConfig::parse(PROXY_SECRET, None, BOSS).unwrap();
+    let app = crate::app(host.state.clone().with_rbac(config), None);
+    let wrong = vec![
+        ("x-pipedash-proxy-secret", "wrong".to_string()),
+        ("x-forwarded-email", BOSS.to_string()),
+    ];
+    let read = "/api/v1/pipelines/cached";
+
+    assert_eq!(
+        call(&roles_off, Method::GET, read, &[]).await.0,
+        StatusCode::OK
+    );
+    for headers in [vec![], wrong, bearer()] {
+        for (method, uri) in [
+            (Method::GET, read),
+            (Method::POST, "/api/v1/providers/draft"),
+        ] {
+            assert_eq!(
+                call(&app, method, uri, &headers).await.0,
+                StatusCode::UNAUTHORIZED,
+                "{uri} {headers:?}"
+            );
+        }
+    }
+    assert_eq!(
+        call(&app, Method::GET, read, &as_user("ana@x.vn")).await.0,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn an_auth_skipped_admin_route_still_checks_the_role() {
+    let host = crate::test_support::server("routes-setup-role").await;
+    let core = host.state.core().await.unwrap();
+    core.user_roles()
+        .set_role("op@x.vn", "operator", BOSS)
+        .await
+        .unwrap();
+    let app = roles_on(&host.state);
+
+    for email in ["ana@x.vn", "op@x.vn"] {
+        let (status, body) = call(&app, Method::POST, "/api/v1/setup/apply", &as_user(email)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{email}");
+        assert_eq!(body["code"], "ROLE_FORBIDDEN", "{email}");
+    }
+}
+
+#[tokio::test]
 async fn a_viewer_is_refused_changes_with_the_needed_role() {
     let host = crate::test_support::server("routes-viewer-forbidden").await;
     let app = roles_on(&host.state);
@@ -342,11 +393,9 @@ async fn a_proxied_request_without_one_email_is_forbidden() {
             "/api/v1/ws",
             "/api/v1/vault/status",
         ] {
-            assert_eq!(
-                call(&app, Method::GET, uri, &headers).await.0,
-                StatusCode::FORBIDDEN,
-                "{uri} {headers:?}"
-            );
+            let (status, body) = call(&app, Method::GET, uri, &headers).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{uri} {headers:?}");
+            assert_eq!(body["code"], "NO_USABLE_EMAIL", "{uri} {headers:?}");
         }
     }
 }

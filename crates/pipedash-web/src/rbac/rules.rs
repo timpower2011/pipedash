@@ -7,8 +7,6 @@ use serde::{
     Serialize,
 };
 
-const API_PREFIX: &str = "/api/v1/";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
@@ -83,14 +81,19 @@ pub(crate) fn post_allowed(route: &str) -> bool {
                 || route.ends_with("/runs/query")))
 }
 
-pub fn normalize_path(path: &str) -> Option<String> {
-    let decoded = urlencoding::decode(path).ok()?;
-    let trimmed = decoded.strip_suffix('/').unwrap_or(&decoded);
+pub fn normalize_path(path: &str) -> Option<Vec<String>> {
+    let trimmed = path.strip_suffix('/').unwrap_or(path);
     let mut segments = trimmed.split('/');
     segments.next();
     segments
-        .all(|segment| !segment.is_empty() && !segment.contains(".."))
-        .then(|| trimmed.to_string())
+        .map(|segment| {
+            let decoded = urlencoding::decode(segment).ok()?;
+            let unsafe_part = decoded
+                .split('/')
+                .any(|part| matches!(part, "" | "." | ".."));
+            (!unsafe_part).then(|| decoded.into_owned())
+        })
+        .collect()
 }
 
 fn is_operate(route: &str) -> bool {
@@ -122,12 +125,18 @@ fn is_viewer_post(route: &str) -> bool {
     route == "notifications/center"
         || (post_allowed(route)
             && route != "devices/pairing"
+            && route != "vault/unlock"
             && !(route.starts_with("providers/") && route.split('/').count() != 3))
 }
 
-fn required_role(method: &Method, route: &str) -> Role {
+fn required_role(method: &Method, route: &[&str]) -> Role {
+    let masked = route
+        .iter()
+        .map(|segment| segment.replace('/', "%2F"))
+        .collect::<Vec<_>>()
+        .join("/");
     if is_read(method) {
-        return if is_viewer_read(route) {
+        return if is_viewer_read(&masked) && is_viewer_read(&route.join("/")) {
             Role::Viewer
         } else {
             Role::Admin
@@ -136,9 +145,9 @@ fn required_role(method: &Method, route: &str) -> Role {
     if *method != Method::POST {
         return Role::Admin;
     }
-    if is_viewer_post(route) {
+    if is_viewer_post(&masked) {
         Role::Viewer
-    } else if is_operate(route) {
+    } else if is_operate(&masked) {
         Role::Operator
     } else {
         Role::Admin
@@ -148,9 +157,9 @@ fn required_role(method: &Method, route: &str) -> Role {
 pub fn allows(role: Role, method: &Method, path: &str) -> Result<(), Role> {
     let needed = match normalize_path(path) {
         None => Role::Admin,
-        Some(normalized) => match normalized.strip_prefix(API_PREFIX) {
-            Some(route) => required_role(method, route),
-            None => return Ok(()),
+        Some(segments) => match segments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+            ["api", "v1", ref route @ ..] if !route.is_empty() => required_role(method, route),
+            _ => return Ok(()),
         },
     };
 

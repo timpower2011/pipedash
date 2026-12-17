@@ -386,6 +386,28 @@ async fn the_real_layers_treat_only_a_correct_secret_as_proxied() {
 }
 
 #[tokio::test]
+async fn roles_on_without_an_api_token_never_opens_an_anonymous_socket() {
+    let host = crate::test_support::server("ws-roles-no-token").await;
+    let rbac = RbacConfig::parse("proxy-secret", None, "").unwrap();
+    let addr = serve(crate::host_router(host.state.clone().with_rbac(rbac))).await;
+
+    let mut proxied = upgrade_with(
+        addr,
+        "X-Pipedash-Proxy-Secret: proxy-secret\r\nX-Forwarded-Email: Ana@x.vn\r\n",
+    )
+    .await;
+    assert_eq!(next_message(&mut proxied).await["type"], "auth-ok");
+
+    let mut plain = upgrade_with(addr, "").await;
+    send_json(&mut plain, json!({ "type": "auth", "token": "anything" })).await;
+    assert_eq!(
+        next_message(&mut plain).await["payload"]["code"],
+        "AUTH_FAILED"
+    );
+    assert_closed(&mut plain).await;
+}
+
+#[tokio::test]
 async fn the_operator_token_authenticates_and_requests_carry_it() {
     let state = AppState::setup_mode(
         Arc::new(WebSocketEventBus::new()),

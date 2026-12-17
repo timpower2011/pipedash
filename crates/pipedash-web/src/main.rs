@@ -16,7 +16,10 @@ use pipedash_core::infrastructure::{
     StorageManager,
 };
 use pipedash_core::CoreContext;
-use pipedash_web::rbac::resolve::RbacConfig;
+use pipedash_web::rbac::resolve::{
+    api_token,
+    RbacConfig,
+};
 use pipedash_web::state::AppState;
 use pipedash_web::ws::event_bus::WebSocketEventBus;
 use pipedash_web::{
@@ -123,6 +126,15 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("Starting Pipedash API server");
 
     let rbac = RbacConfig::from_env().context("Invalid role trust configuration")?;
+    if rbac
+        .as_ref()
+        .is_some_and(|config| config.admin_emails().is_empty())
+    {
+        tracing::warn!(
+            "Roles are on but PIPEDASH_ADMIN_EMAILS is empty: only an admin stored in the database can manage users"
+        );
+    }
+    let api_token = api_token(rbac.as_ref(), std::env::var("PIPEDASH_VAULT_PASSWORD"))?;
 
     let ws_event_bus = Arc::new(WebSocketEventBus::new());
     let plugin_registry = Arc::new(pipedash_plugins::registry());
@@ -223,7 +235,7 @@ async fn main() -> anyhow::Result<()> {
 
     let app_state = app_state.with_rbac(rbac);
 
-    if let Ok(token) = std::env::var("PIPEDASH_VAULT_PASSWORD") {
+    if let Some(token) = api_token {
         app_state.set_api_token(&token);
     }
 

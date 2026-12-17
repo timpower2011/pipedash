@@ -20,6 +20,7 @@ use pipedash_core::infrastructure::database::DatabasePool;
 use tower::ServiceExt;
 
 use super::resolve::{
+    api_token,
     enforce,
     resolve,
     CurrentUser,
@@ -131,6 +132,8 @@ fn minimum_role_per_route() {
             Role::Admin,
         ),
         (Method::PUT, "/api/v1/notifications/center", Role::Admin),
+        (Method::POST, "/api/v1/vault/unlock", Role::Admin),
+        (Method::POST, "/api/v1/setup/apply", Role::Admin),
     ];
 
     for (method, path, role) in cases {
@@ -160,6 +163,16 @@ fn a_refusal_names_the_needed_role() {
     }
     assert_eq!(
         allows(Role::Admin, &Method::POST, "/api/v1/devices/pairing"),
+        Ok(())
+    );
+    for role in [Role::Viewer, Role::Operator] {
+        assert_eq!(
+            allows(role, &Method::POST, "/api/v1/vault/unlock"),
+            Err(Role::Admin)
+        );
+    }
+    assert_eq!(
+        allows(Role::Admin, &Method::POST, "/api/v1/vault/unlock"),
         Ok(())
     );
     assert_eq!(
@@ -210,13 +223,123 @@ fn paths_outside_api_are_open() {
 
 #[test]
 fn normalize_rejects_tricks() {
-    assert_eq!(normalize_path("/a/b/").as_deref(), Some("/a/b"));
-    assert_eq!(normalize_path("/a//b"), None);
-    assert_eq!(normalize_path("/a/b//"), None);
-    assert_eq!(normalize_path("/a/../b"), None);
-    assert_eq!(normalize_path("/a/%2e%2E/b"), None);
-    assert_eq!(normalize_path("/a/%ff"), None);
-    assert_eq!(normalize_path("/a/b%2Fc").as_deref(), Some("/a/b/c"));
+    let segments = |path: &str| normalize_path(path);
+    assert_eq!(segments("/a/b/"), Some(vec!["a".into(), "b".into()]));
+    assert_eq!(segments("/a//b"), None);
+    assert_eq!(segments("/a/b//"), None);
+    assert_eq!(segments("/a/../b"), None);
+    assert_eq!(segments("/a/./b"), None);
+    assert_eq!(segments("/a/%2e%2E/b"), None);
+    assert_eq!(segments("/a/%2e/b"), None);
+    assert_eq!(segments("/a/%ff"), None);
+    assert_eq!(segments("/a/b%2Fc"), Some(vec!["a".into(), "b/c".into()]));
+    assert_eq!(segments("/a/b%2F..%2Fc"), None);
+    assert_eq!(segments("/a/b%2F%2Fc"), None);
+    assert_eq!(segments("/a/b%2F"), None);
+    assert_eq!(segments("/a/b..c"), Some(vec!["a".into(), "b..c".into()]));
+}
+
+const SLASHED_ID: &str = "stub__5__o%2Fr%2Fci.yml";
+
+#[test]
+fn an_id_with_an_encoded_slash_keeps_its_operate_route() {
+    let routes = [
+        "trigger",
+        "trigger/prepare",
+        "enable",
+        "runs/3/cancel",
+        "runs/3/force-cancel",
+        "runs/3/review",
+        "runs/3/rerun",
+        "runs/3/rerun-failed-jobs",
+        "runs/3/jobs/9/rerun",
+        "runs/a%2Fb/cancel",
+        "runs/3/jobs/a%2Fb/rerun",
+    ];
+
+    for route in routes {
+        let path = format!("/api/v1/pipelines/{SLASHED_ID}/{route}");
+        assert_eq!(
+            allows(Role::Operator, &Method::POST, &path),
+            Ok(()),
+            "{path}"
+        );
+        assert_eq!(
+            allows(Role::Viewer, &Method::POST, &path),
+            Err(Role::Operator),
+            "{path}"
+        );
+    }
+    for path in [
+        "/api/v1/pipelines/cancel-runs",
+        "/api/v1/pipelines/cancellation-targets",
+        "/api/v1/pipelines/a..b/trigger",
+    ] {
+        assert_eq!(
+            allows(Role::Operator, &Method::POST, path),
+            Ok(()),
+            "{path}"
+        );
+        assert_eq!(
+            allows(Role::Viewer, &Method::POST, path),
+            Err(Role::Operator),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn an_encoded_slash_never_widens_a_route() {
+    let cases = [
+        (Method::POST, "/api/v1/pipelines/a%2Ftrigger", Role::Admin),
+        (Method::POST, "/api/v1/pipelines/a%2Fenable", Role::Admin),
+        (
+            Method::POST,
+            "/api/v1/pipelines/a%2Ftrigger/prepare",
+            Role::Admin,
+        ),
+        (
+            Method::POST,
+            "/api/v1/pipelines/a/runs/3%2Fcancel",
+            Role::Admin,
+        ),
+        (
+            Method::POST,
+            "/api/v1/pipelines/a/runs%2F3/cancel",
+            Role::Admin,
+        ),
+        (Method::POST, "/api/v1/pipelines%2Fa/trigger", Role::Admin),
+        (Method::POST, "/api/v1/pipelines%2Fcancel-runs", Role::Admin),
+        (Method::POST, "/api/v1/pipelines/a%2Fsearch", Role::Admin),
+        (Method::POST, "/api/v1/devices%2Fpairing", Role::Admin),
+        (Method::POST, "/api/v1/notifications%2Fcenter", Role::Admin),
+        (Method::POST, "/api/v1/vault%2Funlock", Role::Admin),
+        (Method::POST, "/api/v1/providers/7%2Frefresh", Role::Admin),
+        (Method::GET, "/api/v1/providers%2Fexport", Role::Admin),
+        (Method::GET, "/api/v1/storage%2Fconfig", Role::Admin),
+        (Method::GET, "/api/v1/push%2Fsubscriptions", Role::Admin),
+        (Method::GET, "/api/v1/users%2Fa", Role::Admin),
+        (Method::GET, "/api/v1/providers/7%2Fx", Role::Admin),
+        (
+            Method::GET,
+            "/api/v1/pipelines/a%2F..%2F..%2Fstorage/x",
+            Role::Admin,
+        ),
+        (
+            Method::GET,
+            &format!("/api/v1/pipelines/{SLASHED_ID}/runs"),
+            Role::Viewer,
+        ),
+        (
+            Method::POST,
+            &format!("/api/v1/pipelines/{SLASHED_ID}/runs/query"),
+            Role::Viewer,
+        ),
+    ];
+
+    for (method, path, role) in cases {
+        assert_eq!(needed(method.clone(), path), Some(role), "{method} {path}");
+    }
 }
 
 #[test]
@@ -514,4 +637,36 @@ async fn the_websocket_path_carries_the_resolved_user() {
         .await
         .unwrap();
     assert!(body.is_empty());
+}
+
+#[test]
+fn the_debug_output_hides_the_proxy_secret() {
+    let text = format!("{:?}", config().unwrap());
+
+    assert!(!text.contains(SECRET), "{text}");
+    assert!(text.contains("x-forwarded-email"), "{text}");
+}
+
+#[test]
+fn a_non_unicode_vault_password_stops_startup_only_with_roles_on() {
+    let roles = config();
+
+    assert!(api_token(roles.as_ref(), not_unicode()).is_err());
+    assert_eq!(api_token(None, not_unicode()).unwrap(), None);
+    for rbac in [roles.as_ref(), None] {
+        assert_eq!(api_token(rbac, set("pw")).unwrap().as_deref(), Some("pw"));
+        assert_eq!(api_token(rbac, unset()).unwrap(), None);
+    }
+}
+
+#[tokio::test]
+async fn a_padded_configured_secret_still_matches() {
+    let host = test_support::server("rbac-padded-secret").await;
+    let padded = RbacConfig::parse(" proxy-secret \n", None, "").unwrap();
+    let state = host.state.clone().with_rbac(padded);
+
+    assert_eq!(
+        resolve(&state, &proxied("ana@x.vn")).await,
+        Ok(user("ana@x.vn", Role::Viewer, false))
+    );
 }

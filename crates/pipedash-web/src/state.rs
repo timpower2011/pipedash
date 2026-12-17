@@ -173,7 +173,7 @@ impl AppState {
     }
 
     pub fn requires_auth(&self) -> bool {
-        self.api_token().is_some() || self.desktop_host.is_some()
+        self.api_token().is_some() || self.desktop_host.is_some() || self.rbac.is_some()
     }
 
     pub async fn paired_device(&self, token: &str) -> Result<Option<PairedDevice>, DomainError> {

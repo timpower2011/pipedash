@@ -31,6 +31,7 @@ use crate::infrastructure::database::{
     MetricsRepository,
     PipelineViewRepository,
     PushRepository,
+    UserRoleRepository,
 };
 use crate::infrastructure::token_store::{
     MemoryTokenStore,
@@ -1041,4 +1042,83 @@ async fn views_and_pins_survive_a_restart_and_a_storage_migration() {
         .await
         .unwrap();
     assert_eq!(snapshot(migrated, target_provider), before);
+}
+
+async fn migrate_roles(clean_target: bool) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let source_dir = TempDir::new().unwrap();
+    let target_dir = TempDir::new().unwrap();
+    let config_path = source_dir.path().join("config.toml");
+    std::fs::write(&config_path, "[storage]\nbackend = \"sqlite\"\n").unwrap();
+    let _env = EnvGuard::set(&[("PIPEDASH_CONFIG_PATH", config_path.to_str())]);
+
+    let mut source = PipedashConfig::default();
+    source.storage.data_dir = source_dir.path().to_string_lossy().to_string();
+    source.storage.vault_password = Some("test-password".to_string());
+    let mut target = source.clone();
+    target.storage.data_dir = target_dir.path().to_string_lossy().to_string();
+
+    let manager = StorageManager::from_config(source, false).await.unwrap();
+    let roles = UserRoleRepository::new(manager.database_pool());
+    roles
+        .set_role("op@x.io", "operator", "boss@x.io")
+        .await
+        .unwrap();
+    roles
+        .set_role("admin@x.io", "admin", "boss@x.io")
+        .await
+        .unwrap();
+    roles.seen("ana@x.io").await.unwrap();
+    let expected = roles.list().await.unwrap();
+
+    let target_manager = StorageManager::from_config(target.clone(), false)
+        .await
+        .unwrap();
+    let target_roles = UserRoleRepository::new(target_manager.database_pool());
+    target_roles
+        .set_role("admin@x.io", "viewer", "old@x.io")
+        .await
+        .unwrap();
+    target_roles.seen("stale@x.io").await.unwrap();
+    drop(target_manager);
+
+    let orchestrator = MigrationOrchestrator::from_manager(&manager, None, None).await;
+    let options = MigrationOptions {
+        migrate_tokens: false,
+        migrate_cache: false,
+        clean_target,
+        ..Default::default()
+    };
+    let plan = orchestrator
+        .plan_migration(target.clone(), &options)
+        .unwrap();
+    let result = orchestrator.execute_migration(plan, options, false).await;
+    assert!(result.success, "{:?}", result.errors);
+
+    let target_manager = StorageManager::from_config(target, false).await.unwrap();
+    let migrated = UserRoleRepository::new(target_manager.database_pool())
+        .list()
+        .await
+        .unwrap();
+    for row in &expected {
+        assert!(migrated.contains(row), "{row:?} {migrated:?}");
+    }
+    let emails = |rows: &[crate::infrastructure::database::UserRole]| {
+        rows.iter().map(|row| row.email.clone()).collect::<Vec<_>>()
+    };
+    let roles = migrated.iter().map(|row| row.role.clone()).collect();
+
+    (emails(&expected), emails(&migrated), roles)
+}
+
+#[tokio::test]
+async fn user_roles_follow_a_storage_migration_with_their_timestamps() {
+    let (source, cleaned, roles) = migrate_roles(true).await;
+    assert_eq!(cleaned, source);
+    assert_eq!(roles, vec!["admin", "viewer", "operator"]);
+
+    let (_, kept, _) = migrate_roles(false).await;
+    assert_eq!(
+        kept,
+        vec!["admin@x.io", "ana@x.io", "op@x.io", "stale@x.io"]
+    );
 }

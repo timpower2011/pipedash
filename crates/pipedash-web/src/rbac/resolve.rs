@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::env::VarError;
+use std::fmt;
 
 use anyhow::Context;
 use axum::extract::{
@@ -30,11 +31,20 @@ use crate::state::AppState;
 const SECRET_HEADER: &str = "x-pipedash-proxy-secret";
 const DEFAULT_EMAIL_HEADER: &str = "x-forwarded-email";
 
-#[derive(Debug)]
 pub struct RbacConfig {
     proxy_secret: String,
     email_header: HeaderName,
     admin_emails: HashSet<String>,
+}
+
+impl fmt::Debug for RbacConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RbacConfig")
+            .field("proxy_secret", &"<redacted>")
+            .field("email_header", &self.email_header)
+            .field("admin_emails", &self.admin_emails)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -129,15 +139,20 @@ impl RbacConfig {
     }
 }
 
+pub fn api_token(
+    rbac: Option<&RbacConfig>, value: Result<String, VarError>,
+) -> anyhow::Result<Option<String>> {
+    match rbac {
+        Some(_) => present(value, "PIPEDASH_VAULT_PASSWORD"),
+        None => Ok(value.ok()),
+    }
+}
+
 async fn stored_role(state: &AppState, email: &str) -> Result<Role, String> {
     let core = state.core().await.map_err(|error| error.error.message)?;
-    let roles = core.user_roles();
-    let row = roles
-        .get_or_create_viewer(email)
-        .await
-        .map_err(|error| error.to_string())?;
-    roles
-        .touch(email)
+    let row = core
+        .user_roles()
+        .seen(email)
         .await
         .map_err(|error| error.to_string())?;
 
@@ -180,6 +195,16 @@ pub async fn enforce(State(state): State<AppState>, mut req: Request, next: Next
     let user = match resolve(&state, req.headers()).await {
         Ok(Some(user)) => user,
         Ok(None) => return next.run(req).await,
+        Err(StatusCode::FORBIDDEN) => {
+            return AppError::new(
+                StatusCode::FORBIDDEN,
+                ApiError::new(
+                    "NO_USABLE_EMAIL",
+                    "The sign-in proxy did not send exactly one email address for you.",
+                ),
+            )
+            .into_response()
+        }
         Err(status) => return status.into_response(),
     };
     if let Err(needed) = allows(user.role, req.method(), req.uri().path()) {
