@@ -831,3 +831,159 @@ async fn workspaces_and_repositories_come_from_the_workspace_scoped_apis() {
         .iter()
         .any(|line| line.starts_with("GET /repositories/ws?role=member")));
 }
+
+fn repository_listing(
+    total: usize, special: usize,
+) -> impl Fn(&str, &str) -> Reply + Send + 'static {
+    move |target, _| {
+        let url = reqwest::Url::parse(&format!("http://host{target}")).unwrap();
+        let query = |name: &str| {
+            url.query_pairs()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| value.parse::<usize>().unwrap())
+        };
+        let pagelen = query("pagelen").unwrap_or(10);
+        if pagelen > 100 {
+            return reply(
+                "400 Bad Request",
+                r#"{"error":{"message":"Invalid pagelen"}}"#,
+            );
+        }
+        let first = (query("page").unwrap_or(1) - 1) * pagelen;
+        let values: Vec<_> = (first..total.min(first + pagelen))
+            .map(|n| {
+                let slug = if n == special {
+                    "data-analysis".to_string()
+                } else {
+                    format!("repo-{n}")
+                };
+                serde_json::json!({
+                    "uuid": format!("{{{n}}}"), "name": slug,
+                    "full_name": format!("ws/{slug}"), "slug": slug,
+                    "workspace": {"uuid": "{ws}", "slug": "ws", "name": "ws"},
+                    "links": {"html": {"href": "http://host/ws"}}
+                })
+            })
+            .collect();
+        let next = (first + pagelen < total).then(|| "http://host/next".to_string());
+        reply(
+            "200 OK",
+            &serde_json::json!({"values": values, "pagelen": pagelen, "size": total, "next": next})
+                .to_string(),
+        )
+    }
+}
+
+async fn plugin_for(
+    handler: impl Fn(&str, &str) -> Reply + Send + 'static,
+) -> (BitbucketPlugin, Recorded) {
+    let (address, recorded) = stub(handler).await;
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let mut plugin = BitbucketPlugin::new();
+    plugin.client = Some(client::BitbucketClient::new(
+        Arc::new(reqwest::Client::builder().no_proxy().build().unwrap()),
+        format!("http://{address}"),
+        "Basic stub".to_string(),
+    ));
+    (plugin, recorded)
+}
+
+fn page_of(page: usize, page_size: usize) -> Option<PaginationParams> {
+    Some(PaginationParams { page, page_size })
+}
+
+#[tokio::test]
+async fn a_search_finds_a_repository_beyond_the_first_pages() {
+    let (plugin, _) = plugin_for(repository_listing(250, 230)).await;
+
+    let found = plugin
+        .fetch_available_pipelines_filtered_impl(
+            Some("ws".into()),
+            Some("DATA-Analysis".into()),
+            page_of(1, 50),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(found.total_count, 1);
+    assert_eq!(found.items.len(), 1);
+    assert_eq!(found.items[0].id, "ws/data-analysis");
+    assert!(!found.has_more);
+}
+
+#[tokio::test]
+async fn a_search_without_a_match_is_an_empty_final_page() {
+    let (plugin, _) = plugin_for(repository_listing(250, 230)).await;
+
+    let found = plugin
+        .fetch_available_pipelines_filtered_impl(
+            Some("ws".into()),
+            Some("nothing-like-this".into()),
+            page_of(1, 50),
+        )
+        .await
+        .unwrap();
+
+    assert!(found.items.is_empty());
+    assert_eq!(found.total_count, 0);
+    assert!(!found.has_more);
+}
+
+#[tokio::test]
+async fn a_search_pages_through_its_matches() {
+    let (plugin, _) = plugin_for(repository_listing(250, 230)).await;
+
+    let first = plugin
+        .fetch_available_pipelines_filtered_impl(
+            Some("ws".into()),
+            Some("repo-".into()),
+            page_of(1, 100),
+        )
+        .await
+        .unwrap();
+    let last = plugin
+        .fetch_available_pipelines_filtered_impl(
+            Some("ws".into()),
+            Some("repo-".into()),
+            page_of(3, 100),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(first.total_count, 249);
+    assert_eq!(first.items.len(), 100);
+    assert!(first.has_more);
+    assert_eq!(last.items.len(), 49);
+    assert!(!last.has_more);
+}
+
+#[tokio::test]
+async fn no_search_keeps_the_single_page_listing() {
+    let (plugin, recorded) = plugin_for(repository_listing(250, 230)).await;
+
+    let listing = plugin
+        .fetch_available_pipelines_filtered_impl(Some("ws".into()), None, page_of(2, 100))
+        .await
+        .unwrap();
+
+    assert_eq!(listing.items.len(), 100);
+    assert_eq!(listing.total_count, 250);
+    assert_eq!(recorded.lock().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_search_stops_walking_after_50_pages() {
+    let (plugin, recorded) = plugin_for(repository_listing(1_000_000, usize::MAX)).await;
+
+    let found = plugin
+        .fetch_available_pipelines_filtered_impl(
+            Some("ws".into()),
+            Some("repo-".into()),
+            page_of(1, 10),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(found.total_count, 5000);
+    assert_eq!(recorded.lock().await.len(), 50);
+}

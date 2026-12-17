@@ -6,6 +6,7 @@ use pipedash_plugin_api::utils::collect_partial;
 use pipedash_plugin_api::*;
 
 use super::BitbucketPlugin;
+use crate::client::BitbucketClient;
 use crate::{
     mapper,
     types,
@@ -121,32 +122,50 @@ impl BitbucketPlugin {
         let client = self.client()?;
         let params = params.unwrap_or_default();
 
-        let response = if let Some(workspace) = &org {
-            client.list_repositories(workspace, &params).await?
-        } else {
-            client.list_all_repositories(&params).await?
+        let Some(search_term) = search else {
+            let response = if let Some(workspace) = &org {
+                client.list_repositories(workspace, &params).await?
+            } else {
+                client.list_all_repositories(&params).await?
+            };
+            let available = response
+                .items
+                .iter()
+                .map(mapper::map_available_pipeline)
+                .collect();
+            return Ok(PaginatedResponse::new(
+                available,
+                params.page,
+                params.page_size,
+                response.total_count,
+            ));
         };
 
-        let mut available: Vec<AvailablePipeline> = response
-            .items
+        let search_lower = search_term.to_lowercase();
+        let matches: Vec<AvailablePipeline> = search_scope(client, org.as_deref())
+            .await?
             .iter()
             .map(mapper::map_available_pipeline)
-            .collect();
-
-        if let Some(search_term) = search {
-            let search_lower = search_term.to_lowercase();
-            available.retain(|p| {
+            .filter(|p| {
                 p.name.to_lowercase().contains(&search_lower)
                     || p.id.to_lowercase().contains(&search_lower)
-            });
-        }
+            })
+            .collect();
 
-        Ok(PaginatedResponse::new(
-            available,
-            params.page,
-            params.page_size,
-            response.total_count,
-        ))
+        let total_count = matches.len();
+        let start = params
+            .page
+            .saturating_sub(1)
+            .saturating_mul(params.page_size);
+        let items: Vec<AvailablePipeline> = matches
+            .into_iter()
+            .skip(start)
+            .take(params.page_size)
+            .collect();
+        let mut response =
+            PaginatedResponse::new(items, params.page, params.page_size, total_count);
+        response.has_more = start.saturating_add(response.items.len()) < total_count;
+        Ok(response)
     }
 
     pub(super) async fn fetch_pipelines_impl(&self) -> PluginResult<Vec<Pipeline>> {
@@ -209,4 +228,34 @@ impl BitbucketPlugin {
         }
         Ok(Some(mapper::map_pipeline(repo, latest)))
     }
+}
+
+async fn search_scope(
+    client: &BitbucketClient, org: Option<&str>,
+) -> PluginResult<Vec<types::Repository>> {
+    const MAX_PAGES: usize = 50;
+    const PAGE_SIZE: usize = 100;
+
+    let Some(workspace) = org else {
+        let everything = PaginationParams {
+            page: 1,
+            page_size: usize::MAX,
+        };
+        return Ok(client.list_all_repositories(&everything).await?.items);
+    };
+
+    let mut repos = Vec::new();
+    for page in 1..=MAX_PAGES {
+        let params = PaginationParams {
+            page,
+            page_size: PAGE_SIZE,
+        };
+        let response = client.list_repositories(workspace, &params).await?;
+        let fetched = response.items.len();
+        repos.extend(response.items);
+        if fetched < PAGE_SIZE {
+            break;
+        }
+    }
+    Ok(repos)
 }

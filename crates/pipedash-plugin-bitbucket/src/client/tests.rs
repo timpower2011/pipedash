@@ -154,3 +154,121 @@ async fn run_history_follows_the_eleventh_page_to_a_partial_final_page() {
     assert_eq!(numbers, (1..=1050).rev().collect::<Vec<_>>());
     assert_eq!(requests.load(Ordering::SeqCst), 11);
 }
+
+fn repositories_page(target: &str, total: usize) -> (&'static str, String) {
+    let url = reqwest::Url::parse(&format!("http://host{target}")).unwrap();
+    let query = |name: &str| {
+        url.query_pairs()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.parse::<usize>().unwrap())
+    };
+    let pagelen = query("pagelen").unwrap_or(10);
+    if pagelen > 100 {
+        return (
+            "400 Bad Request",
+            r#"{"type":"error","error":{"message":"Invalid pagelen"}}"#.to_string(),
+        );
+    }
+    let first = (query("page").unwrap_or(1) - 1) * pagelen;
+    let values: Vec<_> = (first..total.min(first + pagelen))
+        .map(|n| {
+            serde_json::json!({
+                "uuid": format!("{{{n}}}"), "name": format!("repo-{n}"),
+                "full_name": format!("ws/repo-{n}"), "slug": format!("repo-{n}"),
+                "workspace": {"uuid": "{ws}", "slug": "ws", "name": "ws"},
+                "links": {"html": {"href": "http://host/ws"}}
+            })
+        })
+        .collect();
+    let next = (first + pagelen < total).then(|| "http://host/next".to_string());
+    (
+        "200 OK",
+        serde_json::json!({"values": values, "pagelen": pagelen, "size": total, "next": next})
+            .to_string(),
+    )
+}
+
+fn serve_repositories(total: usize) -> (BitbucketClient, Arc<std::sync::Mutex<Vec<String>>>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let targets = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let journal = targets.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap();
+            let request = String::from_utf8_lossy(&buf[..n]).to_string();
+            let target = request
+                .lines()
+                .next()
+                .unwrap()
+                .split_whitespace()
+                .nth(1)
+                .unwrap()
+                .to_string();
+            let (status, body) = repositories_page(&target, total);
+            journal.lock().unwrap().push(target);
+            let response = format!(
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        }
+    });
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let client = BitbucketClient::new(
+        Arc::new(reqwest::Client::builder().no_proxy().build().unwrap()),
+        format!("http://127.0.0.1:{port}"),
+        "Basic x".to_string(),
+    );
+    (client, targets)
+}
+
+#[tokio::test]
+async fn repositories_never_ask_for_more_than_100_per_page() {
+    let (client, targets) = serve_repositories(450);
+    let params = PaginationParams {
+        page: 1,
+        page_size: 200,
+    };
+
+    let response = client.list_repositories("ws", &params).await.unwrap();
+
+    assert_eq!(response.items.len(), 200);
+    assert_eq!(response.page_size, 200);
+    assert_eq!(response.total_count, 450);
+    assert!(response.has_more);
+    let targets = targets.lock().unwrap();
+    assert_eq!(targets.len(), 2);
+    assert!(targets.iter().all(|t| t.contains("pagelen=100")));
+}
+
+#[tokio::test]
+async fn a_second_page_of_200_continues_after_the_first_200_repositories() {
+    let (client, _) = serve_repositories(450);
+    let params = PaginationParams {
+        page: 2,
+        page_size: 200,
+    };
+
+    let response = client.list_repositories("ws", &params).await.unwrap();
+
+    let names: Vec<_> = response.items.iter().map(|r| r.slug.clone()).collect();
+    assert_eq!(names.first().map(String::as_str), Some("repo-200"));
+    assert_eq!(names.last().map(String::as_str), Some("repo-399"));
+}
+
+#[tokio::test]
+async fn a_short_final_page_reports_no_more() {
+    let (client, _) = serve_repositories(450);
+    let params = PaginationParams {
+        page: 3,
+        page_size: 200,
+    };
+
+    let response = client.list_repositories("ws", &params).await.unwrap();
+
+    assert_eq!(response.items.len(), 50);
+    assert!(!response.has_more);
+}
