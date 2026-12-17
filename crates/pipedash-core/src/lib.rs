@@ -51,6 +51,7 @@ use infrastructure::database::{
     DeviceRepository,
     MetricsRepository,
     PushRepository,
+    UserRoleRepository,
 };
 pub use infrastructure::{
     MemoryTokenStore,
@@ -188,6 +189,10 @@ impl CoreContext {
 
     pub fn devices(&self) -> DeviceRepository {
         DeviceRepository::new(self.provider_service.repository().cache_pool().clone())
+    }
+
+    pub fn user_roles(&self) -> UserRoleRepository {
+        UserRoleRepository::new(self.provider_service.repository().cache_pool().clone())
     }
 
     pub fn device_alerts(&self) -> DeviceAlertRepository {

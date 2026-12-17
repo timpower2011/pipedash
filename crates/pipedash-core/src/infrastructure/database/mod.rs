@@ -23,6 +23,7 @@ mod repository;
 mod retry;
 mod schema;
 mod sqlite_backend;
+mod user_role_repository;
 
 #[cfg(feature = "postgres")]
 mod postgres_backend;
@@ -55,6 +56,10 @@ pub use schema::init_database;
 #[cfg(feature = "postgres")]
 pub use schema::init_postgres_database;
 pub use sqlite_backend::SqliteConfigBackend;
+pub use user_role_repository::{
+    UserRole,
+    UserRoleRepository,
+};
 
 pub async fn has_encrypted_tokens(db_path: &Path) -> bool {
     if !db_path.exists() {
