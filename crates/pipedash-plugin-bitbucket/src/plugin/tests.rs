@@ -987,3 +987,58 @@ async fn a_search_stops_walking_after_50_pages() {
     assert_eq!(found.total_count, 5000);
     assert_eq!(recorded.lock().await.len(), 50);
 }
+
+#[tokio::test]
+async fn successive_searches_share_one_repository_walk() {
+    let (plugin, recorded) = plugin_for(repository_listing(250, 230)).await;
+
+    for (term, page) in [("repo-", 1), ("repo-", 2), ("data-analysis", 1)] {
+        plugin
+            .fetch_available_pipelines_filtered_impl(
+                Some("ws".into()),
+                Some(term.into()),
+                page_of(page, 100),
+            )
+            .await
+            .unwrap();
+    }
+
+    assert_eq!(recorded.lock().await.len(), 3);
+}
+
+#[tokio::test]
+async fn an_expired_walk_is_repeated() {
+    let (mut plugin, recorded) = plugin_for(repository_listing(250, 230)).await;
+    plugin.repo_cache = repo_cache::RepoCache::new(std::time::Duration::ZERO);
+
+    for _ in 0..2 {
+        plugin
+            .fetch_available_pipelines_filtered_impl(
+                Some("ws".into()),
+                Some("repo-".into()),
+                page_of(1, 100),
+            )
+            .await
+            .unwrap();
+    }
+
+    assert_eq!(recorded.lock().await.len(), 6);
+}
+
+#[tokio::test]
+async fn a_failed_walk_is_not_cached() {
+    let (plugin, recorded) = plugin_for(|_, _| reply("500 Internal Server Error", "{}")).await;
+
+    for _ in 0..2 {
+        let outcome = plugin
+            .fetch_available_pipelines_filtered_impl(
+                Some("ws".into()),
+                Some("repo-".into()),
+                page_of(1, 100),
+            )
+            .await;
+        assert!(outcome.is_err());
+    }
+
+    assert!(recorded.lock().await.len() >= 2);
+}

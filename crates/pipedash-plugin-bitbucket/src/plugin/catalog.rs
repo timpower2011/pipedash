@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use pipedash_plugin_api::config::selected_items;
 use pipedash_plugin_api::support::join_buffered;
@@ -142,8 +143,16 @@ impl BitbucketPlugin {
         };
 
         let search_lower = search_term.to_lowercase();
-        let matches: Vec<AvailablePipeline> = search_scope(client, org.as_deref())
-            .await?
+        let scope = org.as_deref().unwrap_or_default();
+        let repos = match self.repo_cache.get(scope) {
+            Some(repos) => repos,
+            None => {
+                let walked = Arc::new(search_scope(client, org.as_deref()).await?);
+                self.repo_cache.put(scope, walked.clone());
+                walked
+            }
+        };
+        let matches: Vec<AvailablePipeline> = repos
             .iter()
             .map(mapper::map_available_pipeline)
             .filter(|p| {
@@ -255,6 +264,13 @@ async fn search_scope(
         repos.extend(response.items);
         if fetched < PAGE_SIZE {
             break;
+        }
+        if page == MAX_PAGES {
+            tracing::warn!(
+                workspace,
+                limit = MAX_PAGES * PAGE_SIZE,
+                "Bitbucket repository search truncated at the page cap"
+            );
         }
     }
     Ok(repos)

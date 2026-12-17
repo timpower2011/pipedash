@@ -16,6 +16,9 @@ use crate::{
 };
 
 mod catalog;
+mod repo_cache;
+
+const REPO_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct LogPosition {
@@ -28,7 +31,8 @@ plugin_struct!(
     BitbucketPlugin,
     client::BitbucketClient,
     metadata::create_metadata();
-    status_source: Option<StatusSource> = None
+    status_source: Option<StatusSource> = None,
+    repo_cache: repo_cache::RepoCache = repo_cache::RepoCache::new(REPO_CACHE_TTL)
 );
 
 plugin_impl!(BitbucketPlugin [
@@ -59,6 +63,7 @@ plugin_impl!(BitbucketPlugin [
         self.status_source = Some(config::status_source()?);
         self.client = Some(client::BitbucketClient::new(client, api_url, auth_value));
         self.config = config;
+        self.repo_cache = repo_cache::RepoCache::new(REPO_CACHE_TTL);
 
         Ok(())
     }
