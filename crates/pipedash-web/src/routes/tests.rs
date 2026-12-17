@@ -182,6 +182,12 @@ fn bearer() -> Vec<(&'static str, String)> {
 async fn call(
     app: &Router, method: Method, uri: &str, headers: &[(&'static str, String)],
 ) -> (StatusCode, Value) {
+    send(app, method, uri, headers, json!({})).await
+}
+
+async fn send(
+    app: &Router, method: Method, uri: &str, headers: &[(&'static str, String)], body: Value,
+) -> (StatusCode, Value) {
     let mut request = Request::builder()
         .method(method)
         .uri(uri)
@@ -191,7 +197,7 @@ async fn call(
     }
     let response = app
         .clone()
-        .oneshot(request.body(Body::from("{}")).unwrap())
+        .oneshot(request.body(Body::from(body.to_string())).unwrap())
         .await
         .unwrap();
     let status = response.status();
@@ -440,4 +446,263 @@ async fn a_plain_websocket_request_is_unchanged() {
 
     assert_eq!(after, before);
     assert_eq!(viewer, before);
+}
+
+const BOSS: &str = "boss@x.vn";
+
+async fn me_role(app: &Router, email: &str) -> Value {
+    call(app, Method::GET, "/api/v1/me", &as_user(email))
+        .await
+        .1["role"]
+        .clone()
+}
+
+#[tokio::test]
+async fn users_list_shows_config_admins_locked() {
+    let host = crate::test_support::server("routes-users-list").await;
+    let app = roles_on(&host.state);
+    me_role(&app, "ana@x.vn").await;
+
+    let (status, body) = call(&app, Method::GET, "/api/v1/users", &as_user(BOSS)).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rows = body.as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{body}");
+    assert_eq!(rows[0]["email"], "ana@x.vn");
+    assert_eq!(rows[0]["role"], "viewer");
+    assert_eq!(rows[0]["locked"], false);
+    assert!(rows[0]["first_seen_at"].is_string(), "{body}");
+    assert!(rows[0]["last_seen_at"].is_string(), "{body}");
+    assert_eq!(
+        rows[1],
+        json!({
+            "email": BOSS,
+            "role": "admin",
+            "locked": true,
+            "first_seen_at": null,
+            "last_seen_at": null,
+        })
+    );
+}
+
+#[tokio::test]
+async fn users_promote_step_by_step_and_record_who() {
+    let host = crate::test_support::server("routes-users-promote").await;
+    let app = roles_on(&host.state);
+    assert_eq!(me_role(&app, "ana@x.vn").await, "viewer");
+
+    for role in ["operator", "admin"] {
+        let (status, body) = send(
+            &app,
+            Method::PUT,
+            "/api/v1/users/ana@x.vn/role",
+            &as_user(BOSS),
+            json!({ "role": role }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["role"], role);
+        assert_eq!(me_role(&app, "ana@x.vn").await, role);
+    }
+    let core = host.state.core().await.unwrap();
+    let row = core.user_roles().get("ana@x.vn").await.unwrap().unwrap();
+    assert_eq!(row.updated_by.as_deref(), Some(BOSS));
+}
+
+#[tokio::test]
+async fn users_pre_add_then_remove_returns_to_viewer() {
+    let host = crate::test_support::server("routes-users-add").await;
+    let app = roles_on(&host.state);
+
+    let (status, body) = send(
+        &app,
+        Method::POST,
+        "/api/v1/users",
+        &as_user(BOSS),
+        json!({ "email": " Op@X.vn ", "role": "operator" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["email"], "op@x.vn");
+    assert_eq!(me_role(&app, "op@x.vn").await, "operator");
+
+    let (status, _) = call(
+        &app,
+        Method::DELETE,
+        "/api/v1/users/op@x.vn",
+        &as_user(BOSS),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(me_role(&app, "op@x.vn").await, "viewer");
+}
+
+#[tokio::test]
+async fn users_email_path_is_decoded_and_lowercased() {
+    let host = crate::test_support::server("routes-users-path").await;
+    let app = roles_on(&host.state);
+    me_role(&app, "ana@x.vn").await;
+
+    let (status, body) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/users/Ana%40X.VN/role",
+        &as_user(BOSS),
+        json!({ "role": "operator" }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["email"], "ana@x.vn");
+    assert_eq!(me_role(&app, "ana@x.vn").await, "operator");
+}
+
+#[tokio::test]
+async fn users_refuse_to_change_a_config_admin() {
+    let host = crate::test_support::server("routes-users-locked").await;
+    let app = roles_on(&host.state);
+    let role = json!({ "role": "viewer" });
+    let add = json!({ "email": "Boss@x.vn", "role": "viewer" });
+
+    let changes = [
+        (Method::PUT, "/api/v1/users/boss@x.vn/role", role),
+        (Method::POST, "/api/v1/users", add),
+        (Method::DELETE, "/api/v1/users/BOSS@x.vn", json!({})),
+    ];
+    for (method, uri, body) in changes {
+        let (status, reply) = send(&app, method, uri, &as_user(BOSS), body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{uri} {reply}");
+        assert_eq!(reply["code"], "LOCKED_USER", "{uri}");
+    }
+    assert_eq!(me_role(&app, BOSS).await, "admin");
+}
+
+#[tokio::test]
+async fn users_keep_the_last_admin_without_config_admins() {
+    let host = crate::test_support::server("routes-users-last").await;
+    let core = host.state.core().await.unwrap();
+    core.user_roles()
+        .set_role("ana@x.vn", "admin", "seed")
+        .await
+        .unwrap();
+    let config = RbacConfig::parse(PROXY_SECRET, None, "").unwrap();
+    let app = crate::app(host.state.clone().with_rbac(config), None);
+    let demote = json!({ "role": "operator" });
+
+    let (status, body) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/users/ana@x.vn/role",
+        &as_user("ana@x.vn"),
+        demote.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "LAST_ADMIN");
+    let (status, body) = call(
+        &app,
+        Method::DELETE,
+        "/api/v1/users/ana@x.vn",
+        &as_user("ana@x.vn"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "LAST_ADMIN");
+
+    core.user_roles()
+        .set_role("bo@x.vn", "admin", "seed")
+        .await
+        .unwrap();
+    let (status, body) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/users/ana@x.vn/role",
+        &as_user("ana@x.vn"),
+        demote,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(me_role(&app, "ana@x.vn").await, "operator");
+}
+
+#[tokio::test]
+async fn users_reject_a_bad_role_or_email() {
+    let host = crate::test_support::server("routes-users-invalid").await;
+    let app = roles_on(&host.state);
+
+    let cases = [
+        (
+            Method::POST,
+            "/api/v1/users",
+            json!({ "email": "ana@x.vn", "role": "root" }),
+            "INVALID_ROLE",
+        ),
+        (
+            Method::PUT,
+            "/api/v1/users/ana@x.vn/role",
+            json!({ "role": "Admin" }),
+            "INVALID_ROLE",
+        ),
+        (
+            Method::POST,
+            "/api/v1/users",
+            json!({ "email": "ana", "role": "viewer" }),
+            "INVALID_EMAIL",
+        ),
+        (
+            Method::PUT,
+            "/api/v1/users/a%20b@x.vn/role",
+            json!({ "role": "viewer" }),
+            "INVALID_EMAIL",
+        ),
+        (
+            Method::DELETE,
+            "/api/v1/users/nope",
+            json!({}),
+            "INVALID_EMAIL",
+        ),
+    ];
+    for (method, uri, body, code) in cases {
+        let (status, reply) = send(&app, method, uri, &as_user(BOSS), body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri} {reply}");
+        assert_eq!(reply["code"], code, "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn users_routes_are_admin_only() {
+    let host = crate::test_support::server("routes-users-forbidden").await;
+    let core = host.state.core().await.unwrap();
+    core.user_roles()
+        .set_role("op@x.vn", "operator", BOSS)
+        .await
+        .unwrap();
+    let app = roles_on(&host.state);
+    let routes = [
+        (Method::GET, "/api/v1/users"),
+        (Method::POST, "/api/v1/users"),
+        (Method::PUT, "/api/v1/users/op@x.vn/role"),
+        (Method::DELETE, "/api/v1/users/op@x.vn"),
+    ];
+
+    for email in ["ana@x.vn", "op@x.vn"] {
+        for (method, uri) in routes.clone() {
+            let body = json!({ "email": email, "role": "admin" });
+            let (status, reply) = send(&app, method, uri, &as_user(email), body).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{email} {uri}");
+            assert_eq!(reply["code"], "ROLE_FORBIDDEN", "{email} {uri}");
+        }
+    }
+    assert_eq!(me_role(&app, "op@x.vn").await, "operator");
+    assert_eq!(me_role(&app, "ana@x.vn").await, "viewer");
+}
+
+#[tokio::test]
+async fn users_routes_need_a_proxied_admin() {
+    let host = crate::test_support::server("routes-users-bearer").await;
+    let app = roles_on(&host.state);
+
+    let (status, _) = call(&app, Method::GET, "/api/v1/users", &bearer()).await;
+
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

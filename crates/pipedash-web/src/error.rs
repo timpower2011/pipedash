@@ -83,9 +83,9 @@ impl From<DomainError> for AppError {
             DomainError::ProviderNotFound(_)
             | DomainError::PipelineNotFound(_)
             | DomainError::NotFound(_) => StatusCode::NOT_FOUND,
-            DomainError::InvalidConfig(_) | DomainError::InvalidProviderType(_) => {
-                StatusCode::BAD_REQUEST
-            }
+            DomainError::InvalidConfig(_)
+            | DomainError::InvalidProviderType(_)
+            | DomainError::BadRequest { .. } => StatusCode::BAD_REQUEST,
             DomainError::AuthenticationFailed(_) => StatusCode::UNAUTHORIZED,
             DomainError::ProviderAuthenticationFailed(_) | DomainError::PermissionDenied(_) => {
                 StatusCode::FORBIDDEN

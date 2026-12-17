@@ -113,3 +113,31 @@ async fn touch_writes_at_most_once_a_minute() {
         .last_seen_at;
     assert_eq!(first, second);
 }
+
+#[tokio::test]
+async fn touch_writes_again_after_a_minute() {
+    let dir = tempfile::tempdir().unwrap();
+    let pool = init_database(dir.path().join("roles.db")).await.unwrap();
+    let repository = UserRoleRepository::new(DatabasePool::Sqlite(pool.clone()));
+    repository.get_or_create_viewer("a@x.io").await.unwrap();
+    let old = chrono::Utc::now() - chrono::Duration::minutes(2);
+    sqlx::query("UPDATE user_roles SET last_seen_at = ? WHERE email = ?")
+        .bind(old)
+        .bind("a@x.io")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    repository.touch("a@x.io").await.unwrap();
+
+    let seen = repository
+        .get("a@x.io")
+        .await
+        .unwrap()
+        .unwrap()
+        .last_seen_at;
+    assert!(
+        seen.unwrap() > old + chrono::Duration::minutes(1),
+        "{seen:?}"
+    );
+}

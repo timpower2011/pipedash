@@ -107,6 +107,10 @@ impl RbacConfig {
         }))
     }
 
+    pub fn admin_emails(&self) -> &HashSet<String> {
+        &self.admin_emails
+    }
+
     fn proxied(&self, headers: &HeaderMap) -> bool {
         headers
             .get(SECRET_HEADER)

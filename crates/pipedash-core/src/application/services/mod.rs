@@ -15,3 +15,4 @@ pub mod session_service;
 pub mod setup_service;
 pub(crate) mod sign_in_service;
 pub mod storage_service;
+pub mod user_role_service;

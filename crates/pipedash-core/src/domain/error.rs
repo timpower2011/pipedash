@@ -100,6 +100,9 @@ pub enum DomainError {
 
     #[error("{message}")]
     Conflict { code: &'static str, message: String },
+
+    #[error("{message}")]
+    BadRequest { code: &'static str, message: String },
 }
 
 pub type DomainResult<T> = Result<T, DomainError>;
@@ -175,7 +178,9 @@ impl DomainError {
             Self::NetworkError(_) => "NETWORK_ERROR",
             Self::Tls(_) => "TLS_ERROR",
             Self::ConcurrentModification(_) => "CONFLICT",
-            Self::Unprocessable { code, .. } | Self::Conflict { code, .. } => code,
+            Self::Unprocessable { code, .. }
+            | Self::Conflict { code, .. }
+            | Self::BadRequest { code, .. } => code,
             _ => "INTERNAL_ERROR",
         }
     }

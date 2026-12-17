@@ -18,6 +18,7 @@ mod setup;
 mod sign_in;
 mod storage;
 mod system;
+mod users;
 mod vault;
 
 #[cfg(test)]
@@ -50,6 +51,7 @@ pub fn api_router() -> Router<AppState> {
         .nest("/push", push::router())
         .nest("/sign-in", sign_in::router())
         .nest("/storage", storage::router())
+        .nest("/users", users::router())
         .nest("/vault", vault::router())
         .route("/downloads/{ticket}", get(run_logs::download))
         .merge(system::router())

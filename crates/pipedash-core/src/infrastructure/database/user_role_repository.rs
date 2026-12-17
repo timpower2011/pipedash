@@ -55,7 +55,10 @@ fn check_role(role: &str) -> DomainResult<()> {
         return Ok(());
     }
 
-    Err(DomainError::InvalidConfig(format!("Unknown role: {role}")))
+    Err(DomainError::BadRequest {
+        code: "INVALID_ROLE",
+        message: format!("Unknown role: {role}"),
+    })
 }
 
 pub struct UserRoleRepository {
