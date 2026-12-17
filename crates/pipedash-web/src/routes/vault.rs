@@ -6,6 +6,7 @@ use axum::{
         get,
         post,
     },
+    Extension,
     Json,
     Router,
 };
@@ -32,6 +33,7 @@ use crate::error::{
     ApiResult,
     AppError,
 };
+use crate::rbac::resolve::CurrentUser;
 use crate::state::AppState;
 
 #[derive(Debug, Serialize)]
@@ -54,7 +56,9 @@ pub fn router() -> Router<AppState> {
         .route("/lock", post(lock_vault))
 }
 
-async fn get_vault_status(State(state): State<AppState>) -> Json<VaultStatusResponse> {
+async fn get_vault_status(
+    State(state): State<AppState>, user: Option<Extension<CurrentUser>>,
+) -> Json<VaultStatusResponse> {
     if state.desktop_host.is_some() {
         let config_state = state
             .inner
@@ -112,7 +116,7 @@ async fn get_vault_status(State(state): State<AppState>) -> Json<VaultStatusResp
                 token_store_ready,
             ),
             backend,
-            requires_password,
+            requires_password: requires_password && user.is_none(),
             is_first_time,
         },
         demo_password: crate::demo::enabled()

@@ -45,6 +45,7 @@ use crate::error::{
     ApiError,
     AppError,
 };
+use crate::rbac::resolve::CurrentUser;
 use crate::state::{
     AppState,
     CurrentDevice,
@@ -154,9 +155,10 @@ async fn auth_middleware(
         .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok());
 
-    if state
-        .api_token()
-        .is_some_and(|token| bearer_matches(auth_header, &token))
+    if req.extensions().get::<CurrentUser>().is_some()
+        || state
+            .api_token()
+            .is_some_and(|token| bearer_matches(auth_header, &token))
     {
         return Ok(next.run(req).await);
     }
@@ -264,6 +266,10 @@ fn guarded(router: Router<AppState>, state: AppState) -> Router {
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             auth_middleware,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            rbac::resolve::enforce,
         ))
         .with_state(state)
 }

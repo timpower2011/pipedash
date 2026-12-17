@@ -17,12 +17,27 @@ pub enum Role {
     Admin,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Permissions {
+    pub operate: bool,
+    pub configure: bool,
+    pub manage_users: bool,
+}
+
 impl Role {
     pub fn as_str(self) -> &'static str {
         match self {
             Role::Viewer => "viewer",
             Role::Operator => "operator",
             Role::Admin => "admin",
+        }
+    }
+
+    pub fn permissions(self) -> Permissions {
+        Permissions {
+            operate: self >= Role::Operator,
+            configure: self == Role::Admin,
+            manage_users: self == Role::Admin,
         }
     }
 }

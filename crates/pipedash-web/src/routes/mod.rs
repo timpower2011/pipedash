@@ -2,6 +2,7 @@ mod alerts;
 mod cache;
 mod devices;
 pub mod health;
+mod me;
 mod metrics;
 mod notifications;
 mod pipeline_views;
@@ -32,6 +33,7 @@ use crate::state::AppState;
 pub fn api_router() -> Router<AppState> {
     Router::new()
         .route("/health", get(health::health_check))
+        .route("/me", get(me::current_user))
         .nest("/alerts", alerts::router())
         .nest("/setup", setup::router())
         .nest("/providers", providers::router())

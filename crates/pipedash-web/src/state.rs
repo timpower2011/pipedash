@@ -33,6 +33,7 @@ use crate::error::{
     AppError,
 };
 use crate::pairing_codes::PairingCodes;
+use crate::rbac::resolve::RbacConfig;
 use crate::ws::event_bus::WebSocketEventBus;
 
 pub struct AppStateInner {
@@ -58,6 +59,7 @@ pub struct AppState {
     default_relay: Option<Arc<str>>,
     pub closing: Arc<watch::Sender<bool>>,
     api_token: Arc<StdRwLock<Option<Arc<str>>>>,
+    rbac: Option<Arc<RbacConfig>>,
 }
 
 impl AppState {
@@ -76,6 +78,7 @@ impl AppState {
             default_relay: None,
             closing: Arc::new(watch::channel(false).0),
             api_token: Arc::default(),
+            rbac: RbacConfig::from_env().map(Arc::new),
         }
     }
 
@@ -182,6 +185,16 @@ impl AppState {
             .find_by_token(token)
             .await
             .inspect_err(|error| tracing::warn!(%error, "Failed to look up the paired device"))
+    }
+
+    pub fn rbac(&self) -> Option<&RbacConfig> {
+        self.rbac.as_deref()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_rbac(mut self, rbac: RbacConfig) -> Self {
+        self.rbac = Some(Arc::new(rbac));
+        self
     }
 
     pub fn with_default_relay(mut self, url: &str) -> Self {
