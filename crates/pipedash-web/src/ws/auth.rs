@@ -8,6 +8,7 @@ use super::protocol::{
     Identity,
     AUTH_FAILED_MESSAGE,
 };
+use crate::rbac::resolve::CurrentUser;
 use crate::state::AppState;
 
 async fn touch_device(state: &AppState, id: &str) {
@@ -68,6 +69,14 @@ impl Connection {
         } else {
             self.reject("AUTH_FAILED", AUTH_FAILED_MESSAGE).await;
         }
+    }
+
+    pub(super) async fn on_proxied(&mut self, user: CurrentUser) -> bool {
+        let identity = Identity::Proxied {
+            email: user.email,
+            role: user.role,
+        };
+        self.authenticated(identity, None).await
     }
 
     pub(super) async fn on_auth(&mut self, token: &str) -> bool {

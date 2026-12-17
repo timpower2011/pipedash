@@ -13,6 +13,7 @@ use axum::{
             WebSocket,
             WebSocketUpgrade,
         },
+        Extension,
         State,
     },
     response::IntoResponse,
@@ -27,6 +28,7 @@ use tokio::sync::{
 
 use self::connection::Connection;
 use self::dispatch::write_loop;
+use crate::rbac::resolve::CurrentUser;
 use crate::state::AppState;
 
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
@@ -41,15 +43,18 @@ async fn next_event(
     }
 }
 
-pub async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> impl IntoResponse {
-    ws.on_upgrade(move |socket| handle_socket(socket, state))
+pub async fn ws_handler(
+    ws: WebSocketUpgrade, State(state): State<AppState>, user: Option<Extension<CurrentUser>>,
+) -> impl IntoResponse {
+    let user = user.map(|Extension(user)| user);
+    ws.on_upgrade(move |socket| handle_socket(socket, state, user))
 }
 
 pub(crate) async fn closed(closing: &mut watch::Receiver<bool>) {
     let _ = closing.wait_for(|closed| *closed).await;
 }
 
-async fn handle_socket(socket: WebSocket, state: AppState) {
+async fn handle_socket(socket: WebSocket, state: AppState, user: Option<CurrentUser>) {
     let (sender, mut receiver) = socket.split();
     let (out, outbox) = mpsc::channel(OUTBOX_CAPACITY);
     let writer = tokio::spawn(write_loop(sender, outbox));
@@ -57,6 +62,14 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
     let mut closing = conn.state.closing.subscribe();
     let auth_deadline = tokio::time::sleep(AUTH_TIMEOUT);
     tokio::pin!(auth_deadline);
+
+    if let Some(user) = user {
+        if !conn.on_proxied(user).await {
+            drop(conn);
+            let _ = writer.await;
+            return;
+        }
+    }
 
     loop {
         tokio::select! {

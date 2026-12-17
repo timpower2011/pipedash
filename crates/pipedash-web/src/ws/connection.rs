@@ -101,6 +101,10 @@ impl Connection {
                 return false;
             }
             Some(Identity::Anonymous) => None,
+            Some(Identity::Proxied { email, role }) => {
+                tracing::debug!(%email, role = role.as_str(), "WebSocket request from a proxied user");
+                None
+            }
             Some(Identity::Operator(token)) | Some(Identity::Device { token, .. }) => {
                 Some(token.clone())
             }

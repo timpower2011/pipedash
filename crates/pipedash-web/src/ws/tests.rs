@@ -26,6 +26,8 @@ use tokio::net::{
 use super::connection::MAX_ADMITTED;
 use super::event_bus::WebSocketEventBus;
 use super::*;
+use crate::rbac::resolve::CurrentUser;
+use crate::rbac::rules::Role;
 use crate::test_support::hosted;
 
 async fn read_frame(stream: &mut TcpStream) -> Option<(u8, Vec<u8>)> {
@@ -67,6 +69,38 @@ async fn connect_state(state: AppState) -> TcpStream {
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
     upgrade(addr, "/ws").await
+}
+
+fn proxied_router(state: AppState) -> Router {
+    Router::new()
+        .route("/ws", get(ws_handler))
+        .layer(axum::middleware::from_fn(
+            |mut req: axum::extract::Request, next: axum::middleware::Next| async move {
+                req.extensions_mut().insert(CurrentUser {
+                    email: "ada@example.com".into(),
+                    role: Role::Operator,
+                    locked: false,
+                });
+                next.run(req).await
+            },
+        ))
+        .with_state(state)
+}
+
+async fn serve(app: Router) -> std::net::SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    addr
+}
+
+fn token_state() -> AppState {
+    let state = AppState::setup_mode(
+        Arc::new(WebSocketEventBus::new()),
+        crate::test_support::registry(),
+    );
+    state.set_api_token("vault-password");
+    state
 }
 
 async fn connect(bus: &Arc<WebSocketEventBus>) -> TcpStream {
@@ -201,6 +235,51 @@ async fn a_browser_auth_frame_gets_auth_ok_when_no_token_is_required() {
             "type": "auth-ok",
             "payload": { "host": "server", "name": null, "deviceId": null },
         })
+    );
+}
+
+#[tokio::test]
+async fn a_proxied_upgrade_is_authenticated_without_an_auth_frame() {
+    let addr = serve(proxied_router(token_state())).await;
+    let mut stream = upgrade(addr, "/ws").await;
+
+    assert_eq!(
+        next_message(&mut stream).await,
+        json!({
+            "type": "auth-ok",
+            "payload": { "host": "server", "name": null, "deviceId": null },
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_proxied_upgrade_from_another_origin_is_still_refused() {
+    let app = proxied_router(token_state()).layer(axum::middleware::from_fn(
+        crate::reject_cross_origin_requests,
+    ));
+    let addr = serve(app).await;
+
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    let handshake = format!(
+        "GET /ws HTTP/1.1\r\nHost: {addr}\r\nOrigin: https://attacker.example\r\n\
+         Upgrade: websocket\r\nConnection: Upgrade\r\n\
+         Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    );
+    stream.write_all(handshake.as_bytes()).await.unwrap();
+    let mut status = [0u8; 12];
+    stream.read_exact(&mut status).await.unwrap();
+    assert_eq!(&status, b"HTTP/1.1 403");
+}
+
+#[tokio::test]
+async fn an_upgrade_without_a_resolved_user_still_waits_for_a_token() {
+    let mut stream = connect_state(token_state()).await;
+
+    send_json(&mut stream, json!({ "type": "auth", "token": "wrong" })).await;
+
+    assert_eq!(
+        next_message(&mut stream).await["payload"]["code"],
+        "AUTH_FAILED"
     );
 }
 
