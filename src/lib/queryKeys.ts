@@ -107,6 +107,8 @@ export const queryKeys = {
       [...queryKeys.workflows.all, 'parameters', providerId, pipelineId] as const,
   },
 
+  currentUser: () => ['currentUser'] as const,
+
   vault: {
     all: ['vault'] as const,
     passwordStatus: () => [...queryKeys.vault.all, 'passwordStatus'] as const,

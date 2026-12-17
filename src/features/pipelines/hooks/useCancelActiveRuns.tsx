@@ -6,6 +6,7 @@ import { useRefreshProvider } from '../../../queries/useRefreshQueries'
 import type { Pipeline } from '../../../types/pipelines'
 import type { ProviderSummary } from '../../../types/providers'
 import type { CancellationTargets } from '../../../types/run_action_batch'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { CancelActiveRunsModal, type CancelScope } from '../../runs/components/CancelActiveRunsModal'
 import { useCancelRuns } from '../../runs/queries/useCancelRuns'
 
@@ -19,6 +20,7 @@ interface CancelActiveRunsResult {
 export function useCancelActiveRuns(): CancelActiveRunsResult {
   const { mutateAsync: cancelRuns, reset: resetCancellation } = useCancelRuns()
   const { mutate: refreshProvider } = useRefreshProvider()
+  const { can } = useCurrentUser()
   const [scope, setScope] = useState<CancelScope | null>(null)
   const [opened, setOpened] = useState(false)
   const [submitted, setSubmitted] = useState<CancellationTargets | null>(null)
@@ -34,7 +36,7 @@ export function useCancelActiveRuns(): CancelActiveRunsResult {
   }
 
   const cancelItem = (label: string, pipelines: Pipeline[]): CancelItem | null =>
-    pipelines.some((pipeline) => pipeline.actions.cancel.allowed)
+    can.operate && pipelines.some((pipeline) => pipeline.actions.cancel.allowed)
       ? {
           label: 'Cancel running…',
           icon: <IconSquare size={16} aria-hidden />,

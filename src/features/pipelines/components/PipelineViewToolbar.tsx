@@ -5,6 +5,7 @@ import { PageHeader } from '../../../components/common/PageHeader'
 import { NavBarMenu } from '../../../components/layout/NavBarMenu'
 import { useMobileTitle } from '../../../stores/mobileNavStore'
 import type { PipelineViewPage, ViewDisplay } from '../../../types/views'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import type { PipelineViewPageModel } from '../hooks/usePipelineViewModel'
 import { usePipelineViewStore } from '../stores/pipelineViewStore'
 import { PipelineViewTabs } from './PipelineViewTabs'
@@ -52,6 +53,7 @@ const hasSelectable = (page: PipelineViewPage): boolean =>
 
 function PipelineNavMenu({ model, onDisplayChange, onOpenFilters, viewUpdating }: PipelineViewToolbarProps): ReactNode {
   const openManage = usePipelineViewStore((s) => s.openManage)
+  const { can } = useCurrentUser()
   const { page, rows, pinnedBlocks, pushed, selecting, startSelection, query } = model
   const options = viewOptions(model, onDisplayChange, viewUpdating)
   const selectable = rows.some((row) => row.type === 'workflow') || pinnedBlocks.length > 0
@@ -64,7 +66,7 @@ function PipelineNavMenu({ model, onDisplayChange, onOpenFilters, viewUpdating }
     <NavBarMenu label="More">
       {!selecting && selectable && <Menu.Item onClick={startSelection}>Select</Menu.Item>}
       {!pushed && onOpenFilters && <Menu.Item onClick={onOpenFilters}>Filter</Menu.Item>}
-      {!pushed && query.view !== 'pinned' && <Menu.Item onClick={openManage}>Manage views</Menu.Item>}
+      {can.configure && !pushed && query.view !== 'pinned' && <Menu.Item onClick={openManage}>Manage views</Menu.Item>}
       {!pushed && options && (
         <>
           <Menu.Divider />

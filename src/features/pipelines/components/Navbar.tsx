@@ -8,6 +8,8 @@ import { useProviders } from '../../../queries/useProvidersQueries'
 import { useProviderStore } from '../../../stores/providerStore'
 import type { ProviderSummary } from '../../../types/providers'
 import type { PinKind, PipelineView } from '../../../types/views'
+import { RoleBadge } from '../../auth/components/RoleBadge'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { useNotifyItems } from '../../notifications/hooks/useNotifyItems'
 import { useConfirmRemoveProvider } from '../../providers/components/ProviderModals'
 import { useProviderCancelItems } from '../hooks/useCancelActiveRuns'
@@ -55,6 +57,7 @@ export const Navbar = ({ compact = false }: NavbarProps): ReactNode => {
 
   const openAddProviderModal = useProviderStore((s) => s.openAddProviderModal)
   const requestEditProvider = useProviderStore((s) => s.requestEditProvider)
+  const { can } = useCurrentUser()
 
   const {
     data: providers = [],
@@ -77,17 +80,22 @@ export const Navbar = ({ compact = false }: NavbarProps): ReactNode => {
   const providerMenu = (provider: ProviderSummary) =>
     contextMenu(() => [
       ...providerItems(provider),
-      providerItem(provider),
-      {
-        label: 'Remove provider',
-        icon: <IconTrash size={16} aria-hidden />,
-        color: 'red',
-        onClick: () => confirmRemove(provider.id, provider.name),
-      },
+      ...(can.configure
+        ? [
+            providerItem(provider),
+            {
+              label: 'Remove provider',
+              icon: <IconTrash size={16} aria-hidden />,
+              color: 'red' as const,
+              onClick: () => confirmRemove(provider.id, provider.name),
+            },
+          ]
+        : []),
     ])
   const menuItems = useViewMenuItems(views ?? [], 'vertical')
   const viewMenu = (view: PipelineView | undefined) => (view ? contextMenu(() => menuItems(view)) : undefined)
-  const pinMenu = (pin: { kind: PinKind; ref: string; name: string }) => contextMenu(() => [pinItem(pin.kind, pin.ref)])
+  const pinMenu = (pin: { kind: PinKind; ref: string; name: string }) =>
+    contextMenu(() => (can.configure ? [pinItem(pin.kind, pin.ref)] : []))
 
   const failures = [
     ...readFailureOf('views', "Couldn't load views", viewsQuery),
@@ -126,8 +134,8 @@ export const Navbar = ({ compact = false }: NavbarProps): ReactNode => {
       providerMenu={providerMenu}
       viewMenu={viewMenu}
       pinMenu={pinMenu}
-      onEditProvider={requestEditProvider}
-      onCreateView={() => openEditor(null)}
+      onEditProvider={can.configure ? requestEditProvider : undefined}
+      onCreateView={can.configure ? () => openEditor(null) : undefined}
       readFailures={failures}
     />
   )
@@ -139,11 +147,9 @@ export const Navbar = ({ compact = false }: NavbarProps): ReactNode => {
 
       <Divider />
       <Box p={compact ? 'sm' : 'md'} pb={`calc(var(--mantine-spacing-${compact ? 'sm' : 'md'}) + var(--safe-bottom))`}>
-        {compact ? (
-          <AddProviderRailButton onClick={openAddProviderModal} />
-        ) : (
-          <AddProviderButton onClick={openAddProviderModal} />
-        )}
+        <RoleBadge />
+        {can.configure && compact && <AddProviderRailButton onClick={openAddProviderModal} />}
+        {can.configure && !compact && <AddProviderButton onClick={openAddProviderModal} />}
       </Box>
     </Stack>
   )

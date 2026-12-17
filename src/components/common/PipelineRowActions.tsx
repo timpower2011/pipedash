@@ -20,10 +20,6 @@ export function WorkflowActions({
 }): ReactNode {
   const { onViewMetrics } = actions
   const metricsLabel = `View metrics for ${pipeline.name}`
-  const trigger = usePluginPresentation(pipeline.provider_type)?.terminology.trigger ?? 'Trigger'
-  const triggerLabel = `${trigger} ${pipeline.name}`
-  const blocked = !pipeline.actions.trigger.allowed
-  const reasonId = useId()
 
   return (
     <Group gap="xs" wrap="nowrap">
@@ -34,6 +30,19 @@ export function WorkflowActions({
           </ActionIcon>
         </Tooltip>
       )}
+      {actions.can.operate && <WorkflowTriggerAction pipeline={pipeline} actions={actions} />}
+    </Group>
+  )
+}
+
+function WorkflowTriggerAction({ pipeline, actions }: { pipeline: ViewPipeline; actions: PipelineActions }): ReactNode {
+  const trigger = usePluginPresentation(pipeline.provider_type)?.terminology.trigger ?? 'Trigger'
+  const triggerLabel = `${trigger} ${pipeline.name}`
+  const blocked = !pipeline.actions.trigger.allowed
+  const reasonId = useId()
+
+  return (
+    <>
       <Tooltip label={triggerLabel}>
         <ActionIcon
           aria-label={triggerLabel}
@@ -50,7 +59,7 @@ export function WorkflowActions({
       {blocked && pipeline.actions.trigger.reason && (
         <VisuallyHidden id={reasonId}>{pipeline.actions.trigger.reason}</VisuallyHidden>
       )}
-    </Group>
+    </>
   )
 }
 

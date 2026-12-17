@@ -3,6 +3,7 @@ import { IconLogin, IconRefresh, IconSettings } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 
+import { useCurrentUser } from '../../features/auth/queries/useCurrentUser'
 import { useProviderSignIn } from '../../features/providers/queries/useProviderSignIn'
 import { useMobileShell } from '../../hooks/useIsMobile'
 import { useRefreshProvider } from '../../queries/useRefreshQueries'
@@ -20,6 +21,7 @@ export function ProviderRecoveryActions({ providerId, recovery, onNavigate }: Pr
   const refresh = useRefreshProvider()
   const buttonSize = useMobileShell() ? 'sm' : 'compact-xs'
   const signIn = useProviderSignIn()
+  const { can } = useCurrentUser()
 
   return (
     <>
@@ -38,7 +40,7 @@ export function ProviderRecoveryActions({ providerId, recovery, onNavigate }: Pr
           Retry now
         </Button>
       )}
-      {recovery === 'settings' && (
+      {can.configure && recovery === 'settings' && (
         <Button
           component={Link}
           to="/settings/providers"
@@ -50,7 +52,7 @@ export function ProviderRecoveryActions({ providerId, recovery, onNavigate }: Pr
           Open provider settings
         </Button>
       )}
-      {recovery === 'sign_in' && (
+      {can.configure && recovery === 'sign_in' && (
         <Button
           size={buttonSize}
           variant="filled"

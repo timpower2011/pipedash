@@ -3,8 +3,9 @@ import { test } from 'node:test'
 
 import { viewPipelineFixture } from '../testing/fixtures'
 import { pipelineActionsFixture } from '../testing/presentation'
+import { FULL_ACCESS } from '../types/auth'
 import type { PipelineActions, SectionMenuTarget } from '../types/pipelineRows'
-import { rowMenuItems, workflowMenuItems } from './pipelineRowActions'
+import { rowMenuItems, workflowMenuItems, workflowSwipeActions } from './pipelineRowActions'
 
 const ignore = () => undefined
 
@@ -24,6 +25,7 @@ const sectionActions = (refreshed: number[][]): PipelineActions => ({
   cancelItem: () => null,
   notifyItem: () => ({ label: 'Notify', icon: null, onClick: ignore }),
   terminology: () => undefined,
+  can: FULL_ACCESS,
 })
 
 const section = (kind: SectionMenuTarget['kind'], providerIds: number[]): SectionMenuTarget => ({
@@ -88,4 +90,51 @@ test('an allowed trigger in the pipeline menu runs the trigger', () => {
   assert.notEqual(trigger.disabled, true)
   trigger.onClick()
   assert.deepEqual(triggered, [pipeline.id])
+})
+
+const roles = [
+  {
+    role: 'viewer',
+    can: { operate: false, configure: false, manage_users: false },
+    menu: ['History', 'Refresh'],
+    swipe: [],
+  },
+  {
+    role: 'operator',
+    can: { operate: true, configure: false, manage_users: false },
+    menu: ['History', 'Trigger', 'Enable', 'Refresh'],
+    swipe: ['trigger'],
+  },
+]
+
+for (const { role, can, menu, swipe } of roles) {
+  test(`the ${role} role gets only the pipeline actions it may use`, () => {
+    const pipeline = viewPipelineFixture({
+      actions: pipelineActionsFixture({ enable: { allowed: true, reason: null } }),
+    })
+    const actions = { ...sectionActions([]), can, onRemoveFromView: ignore }
+
+    assert.deepEqual(
+      workflowMenuItems(pipeline, actions).map((item) => item.label),
+      menu
+    )
+    assert.deepEqual(
+      workflowSwipeActions(pipeline, actions).map((item) => item.key),
+      swipe
+    )
+    assert.deepEqual(
+      rowMenuItems(section('repository', [3]), actions).map((item) => item.label),
+      ['Refresh']
+    )
+  })
+}
+
+test('with every permission the pipeline menu keeps its configuration items', () => {
+  const labels = workflowMenuItems(viewPipelineFixture(), { ...sectionActions([]), onRemoveFromView: ignore }).map(
+    (item) => item.label
+  )
+
+  for (const label of ['Pin', 'Add to view…', 'Remove from view', 'Notify', 'Hide']) {
+    assert.ok(labels.includes(label), label)
+  }
 })

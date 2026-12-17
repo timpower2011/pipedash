@@ -9,6 +9,7 @@ import type { ProviderSummary } from '../../../types/providers'
 import { formatCount } from '../../../utils/formatCount'
 import { formatTime } from '../../../utils/formatDateTime'
 import { getPluginDisplayName } from '../../../utils/pluginHelpers'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { useConfirmRemoveProvider } from './ProviderModals'
 import { ProviderRefreshIntervalForm } from './ProviderRefreshIntervalForm'
 import { ProviderStatusInfo, ProviderStatusRows } from './ProviderStatus'
@@ -52,15 +53,23 @@ function ProviderSettingsStatus({ name, failedMessage, pausedUntil }: ProviderSe
   )
 }
 
-function ProviderRefreshValue({ provider, onEdit }: { provider: ProviderSummary; onEdit: () => void }): ReactNode {
+function ProviderRefreshValue({
+  provider,
+  onEdit,
+}: {
+  provider: ProviderSummary
+  onEdit: (() => void) | undefined
+}): ReactNode {
   return (
     <Group gap="xs">
       <Text size="sm">{provider.refresh_interval}s</Text>
-      <Tooltip label={`Edit refresh interval for ${provider.name}`}>
-        <ActionIcon size="sm" aria-label={`Edit refresh interval for ${provider.name}`} onClick={onEdit}>
-          <IconEdit size={14} aria-hidden />
-        </ActionIcon>
-      </Tooltip>
+      {onEdit && (
+        <Tooltip label={`Edit refresh interval for ${provider.name}`}>
+          <ActionIcon size="sm" aria-label={`Edit refresh interval for ${provider.name}`} onClick={onEdit}>
+            <IconEdit size={14} aria-hidden />
+          </ActionIcon>
+        </Tooltip>
+      )}
     </Group>
   )
 }
@@ -105,6 +114,8 @@ export const ProviderSettingsCard = ({
   const { data: plugins } = usePlugins()
   const requestEditProvider = useProviderStore((s) => s.requestEditProvider)
   const confirmRemove = useConfirmRemoveProvider()
+  const { can } = useCurrentUser()
+  const editingInterval = editing && can.configure
   const typeName = getPluginDisplayName(plugins, provider.provider_type)
 
   const failedMessage = provider.last_fetch_status === 'error' ? provider.last_fetch_error || 'Failed to fetch' : null
@@ -115,6 +126,20 @@ export const ProviderSettingsCard = ({
   )
 
   if (mobileShell) {
+    const intervalEdit = can.configure
+      ? { chevron: true, ariaLabel: `Edit refresh interval for ${provider.name}`, onClick: onStartEditing }
+      : {}
+    const removeGroup = can.configure && (
+      <IosGroup>
+        <IosRow
+          title="Remove provider"
+          destructive
+          ariaLabel={`Remove ${provider.name}`}
+          onClick={() => confirmRemove(provider.id, provider.name)}
+        />
+      </IosGroup>
+    )
+
     return (
       <Stack gap="sm">
         <IosGroup>
@@ -126,28 +151,15 @@ export const ProviderSettingsCard = ({
           {provider.paused_until && (
             <IosRow title={`Paused until ${formatTime(provider.paused_until)}`} subtitle={PAUSED_NOTE} />
           )}
-          {editing ? (
+          {editingInterval ? (
             <ProviderRefreshIntervalForm provider={provider} onSaved={onFinishEditing} onCancel={onFinishEditing} />
           ) : (
-            <IosRow
-              title="Refresh interval"
-              value={`${provider.refresh_interval}s`}
-              chevron
-              ariaLabel={`Edit refresh interval for ${provider.name}`}
-              onClick={onStartEditing}
-            />
+            <IosRow title="Refresh interval" value={`${provider.refresh_interval}s`} {...intervalEdit} />
           )}
           <ProviderStatusRows provider={provider} statusPagesEnabled={statusPagesEnabled} now={now} />
-          <IosRow title="Edit provider" chevron onClick={() => requestEditProvider(provider.id)} />
+          {can.configure && <IosRow title="Edit provider" chevron onClick={() => requestEditProvider(provider.id)} />}
         </IosGroup>
-        <IosGroup>
-          <IosRow
-            title="Remove provider"
-            destructive
-            ariaLabel={`Remove ${provider.name}`}
-            onClick={() => confirmRemove(provider.id, provider.name)}
-          />
-        </IosGroup>
+        {removeGroup}
       </Stack>
     )
   }
@@ -185,17 +197,17 @@ export const ProviderSettingsCard = ({
             <Text size="xs" c="dimmed">
               Refresh interval
             </Text>
-            {editing ? (
+            {editingInterval ? (
               <ProviderRefreshIntervalForm provider={provider} onSaved={onFinishEditing} onCancel={onFinishEditing} />
             ) : (
-              <ProviderRefreshValue provider={provider} onEdit={onStartEditing} />
+              <ProviderRefreshValue provider={provider} onEdit={can.configure ? onStartEditing : undefined} />
             )}
           </Stack>
         </SimpleGrid>
 
         <ProviderStatusInfo provider={provider} statusPagesEnabled={statusPagesEnabled} now={now} />
 
-        {!editing && (
+        {can.configure && !editing && (
           <ProviderSettingsActions
             onEdit={() => requestEditProvider(provider.id)}
             onRemove={() => confirmRemove(provider.id, provider.name)}

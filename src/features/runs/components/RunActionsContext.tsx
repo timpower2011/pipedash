@@ -9,6 +9,7 @@ import { useCancelRun, useRerunFailedJobs, useRerunRun, useReviewRun } from '../
 import { useModalStore } from '../../../stores/modalStore'
 import type { Pipeline, PipelineRun, ReviewDecision } from '../../../types/pipelines'
 import { isRecord } from '../../../utils/isRecord'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { type RerunMode, type RunActionsValue, watchStateOf } from '../lib/runActions'
 
 const RunActionsContext = createContext<RunActionsValue | null>(null)
@@ -33,6 +34,7 @@ export function RunActionsProvider({ pipeline, children }: RunActionsProviderPro
   const rerunFailedJobs = useRerunFailedJobs()
   const rerunRun = useRerunRun()
   const { mutate: refreshProvider } = useRefreshProvider()
+  const { can } = useCurrentUser()
   const [rerunTarget, setRerunTarget] = useState<PipelineRun | null>(null)
   const rerunVariables = useMutationState({
     filters: { mutationKey: ['runs', 'rerun'], status: 'pending' },
@@ -96,7 +98,8 @@ export function RunActionsProvider({ pipeline, children }: RunActionsProviderPro
     pipeline,
     presentation,
     labels: presentation.terminology,
-    canCancel: pipeline.actions.cancel.allowed,
+    canCancel: can.operate && pipeline.actions.cancel.allowed,
+    canOperate: can.operate,
     cancellingRun: pendingNumber(cancelRun),
     reviewingRun: pendingNumber(reviewRun),
     rerunningFailedRun: pendingNumber(rerunFailedJobs),
@@ -105,7 +108,7 @@ export function RunActionsProvider({ pipeline, children }: RunActionsProviderPro
     startWatch: (runNumber) => buildWatch.start(pipeline.id, runNumber),
     openRun: (run) => openLogsModal(pipeline.id, run.run_number),
     openTrigger: () => {
-      if (pipeline.actions.trigger.allowed) {
+      if (can.operate && pipeline.actions.trigger.allowed) {
         openTriggerModal(pipeline.id)
       }
     },

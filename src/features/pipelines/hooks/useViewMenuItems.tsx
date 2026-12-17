@@ -10,6 +10,7 @@ import {
 import type { ContextMenuItem } from '../../../components/common/ContextMenu'
 import type { PipelineView } from '../../../types/views'
 import { reorderSlots } from '../../../utils/viewTree'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { useSubViewAllowance } from '../queries/usePipelineViewQueries'
 import { useReorderPipelineViews, useViewsReordering } from '../queries/useViewReorderQueries'
 import { usePipelineViewStore } from '../stores/pipelineViewStore'
@@ -36,6 +37,7 @@ export function useViewMenuItems(
   const confirmDelete = useConfirmDeleteView()
   const pinItem = usePinning()
   const canAddSubView = useSubViewAllowance(views)
+  const { can } = useCurrentUser()
   const movableIds = views.filter((g) => g.capabilities.reorder).map((g) => g.id)
   const [prevLabel, nextLabel, PrevIcon, NextIcon] =
     orientation === 'horizontal'
@@ -43,6 +45,10 @@ export function useViewMenuItems(
       : (['Move up', 'Move down', IconArrowUp, IconArrowDown] as const)
 
   return (view: PipelineView): ContextMenuItem[] => {
+    if (!can.configure) {
+      return []
+    }
+
     const { rename, edit_rules, reorder: canReorder, delete: canDelete } = view.capabilities
     const siblingIds = views.filter((v) => v.parent === view.parent && v.capabilities.reorder).map((v) => v.id)
     const index = siblingIds.indexOf(view.id)

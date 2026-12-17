@@ -40,6 +40,11 @@ test('encrypted vault asks for unlock until opened; the web also needs its token
   assert.equal(needsUnlock({ ...vault, is_unlocked: false }, true, true), true)
 })
 
+test('a proxied web user whose server needs no password never sees the unlock form', () => {
+  assert.equal(needsUnlock({ is_unlocked: true, requires_password: false }, false, false), false)
+  assert.equal(needsUnlock({ is_unlocked: false, requires_password: false }, false, false), false)
+})
+
 test('the privacy cover clears on visibility return, including a cancelled native presentation', () => {
   assert.equal(shouldShowPrivacyCover(true, 'hidden'), true)
   assert.equal(shouldShowPrivacyCover(true, 'visible'), false)

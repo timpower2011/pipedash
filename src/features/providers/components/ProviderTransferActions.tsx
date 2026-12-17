@@ -5,6 +5,7 @@ import { LiveStatus } from '../../../components/forms/LiveStatus'
 import { IosGroup, IosRow } from '../../../components/ios/IosList'
 import { useMobileShell } from '../../../hooks/useIsMobile'
 import { useExportProviders, useImportProviders, useProviders } from '../../../queries/useProvidersQueries'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 
 interface ProviderImportRowProps {
   resetRef: RefObject<(() => void) | null>
@@ -34,6 +35,7 @@ export const ProviderTransferActions = (): ReactNode => {
   const importMutation = useImportProviders()
   const exportMutation = useExportProviders()
   const resetRef = useRef<() => void>(null)
+  const { can } = useCurrentUser()
 
   const importing = importMutation.isPending
   const exporting = exportMutation.isPending
@@ -50,6 +52,10 @@ export const ProviderTransferActions = (): ReactNode => {
       importMutation.mutate(file)
       resetRef.current?.()
     }
+  }
+
+  if (!can.configure) {
+    return null
   }
 
   if (mobileShell) {

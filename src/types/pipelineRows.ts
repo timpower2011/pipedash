@@ -1,6 +1,7 @@
 import type { ContextMenuItem } from '../components/common/ContextMenu'
 import type { PipelineMark } from '../features/pipelines/queries/usePipelineViewQueries'
 import type { StatusKey } from '../theme/status'
+import type { Permissions } from './auth'
 import type { Pipeline, PipelineStatus } from './pipelines'
 import type { PipelineTerminology } from './presentation'
 import type { ProviderFreshness } from './providers'
@@ -60,6 +61,7 @@ export interface PipelineActions {
   cancelItem: (label: string, pipelines: ViewPipeline[]) => WorkflowMenuItem | null
   notifyItem: (pipeline: ViewPipeline) => WorkflowMenuItem
   terminology: (providerType: string) => PipelineTerminology | undefined
+  can: Permissions
 }
 
 export interface PipelineSelection {

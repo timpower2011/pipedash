@@ -8,6 +8,7 @@ import { useNow } from '../../../hooks/useNow'
 import { useProviders } from '../../../queries/useProvidersQueries'
 import { useStorageConfig } from '../../../queries/useStorageQueries'
 import { useProviderStore } from '../../../stores/providerStore'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { ProviderSettingsCard } from './ProviderSettingsCard'
 import { ProviderTransferActions } from './ProviderTransferActions'
 
@@ -24,6 +25,12 @@ export const ProvidersSection = (): ReactNode => {
   const now = useNow(30_000)
   const statusPagesEnabled = useStorageConfig().data?.config.general.status_pages_enabled !== false
   const [editingId, setEditingId] = useState<number | null>(null)
+  const { can } = useCurrentUser()
+  const addProvider = can.configure && (
+    <Button size="sm" onClick={openAddProviderModal}>
+      Add provider
+    </Button>
+  )
 
   const providers = loaded ?? []
   const retry = providersError ? (
@@ -47,11 +54,7 @@ export const ProvidersSection = (): ReactNode => {
         <EmptyState
           title="No providers configured"
           description="Add a CI/CD provider to start monitoring pipelines."
-          action={
-            <Button size="sm" onClick={openAddProviderModal}>
-              Add provider
-            </Button>
-          }
+          action={addProvider}
         />
       </Stack>
     )

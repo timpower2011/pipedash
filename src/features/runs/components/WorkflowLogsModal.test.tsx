@@ -74,6 +74,11 @@ const tree: RunLogTree = {
   step_ids_by_node: {},
 }
 const view = () => within(document.body)
+const restricted = (role: 'viewer' | 'operator') => ({
+  email: 'ana@example.com',
+  role,
+  can: { operate: role === 'operator', configure: false, manage_users: false },
+})
 let client = new QueryClient()
 
 beforeEach(() => {
@@ -179,4 +184,29 @@ test('mobile jobs show loading, then an error with Retry, then the jobs, and the
   assert.ok(await view().findByText('Compile'))
   assert.equal(view().queryByText('Jobs unavailable'), null)
   assert.ok(view().getByText(/Details update live/))
+})
+
+test('a viewer sees the run but no cancel or rerun action in the footer', async () => {
+  const blocked = { allowed: false, reason: null }
+  const rerunnable = { ...run, actions: runActionsFixture({ cancel: blocked, force_cancel: blocked }) }
+  const rerunLabel = pluginFixture().presentation.rerun.label
+
+  for (const target of [run, rerunnable]) {
+    mock.method(apiService, 'getWorkflowRunDetails', async () => target)
+    client.setQueryData(queryKeys.currentUser(), restricted('viewer'))
+    renderModal()
+
+    assert.ok(await view().findByText(/Details update live/))
+    assert.equal(view().queryByRole('button', { name: /^Cancel run #/ }), null)
+    assert.equal(view().queryByRole('button', { name: new RegExp(`^${rerunLabel} #`) }), null)
+    await act(async () => cleanup())
+    client.clear()
+  }
+})
+
+test('an operator keeps the run actions in the footer', async () => {
+  client.setQueryData(queryKeys.currentUser(), restricted('operator'))
+  renderModal()
+
+  assert.ok(await view().findByRole('button', { name: /^Cancel run #/ }))
 })

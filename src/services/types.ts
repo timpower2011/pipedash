@@ -1,3 +1,4 @@
+import type { CurrentUser, Role, UserView } from '../types/auth'
 import type { RefreshResult } from '../types/health'
 import type { LogLinesPage, LogSearchQuery, LogSearchResult, RunLogDocument, RunLogTree } from '../types/logs'
 import type {
@@ -253,6 +254,14 @@ export interface PlatformService {
   restartApp(): Promise<void>
 }
 
+export interface UsersService {
+  getCurrentUser(): Promise<CurrentUser | null>
+  listUsers(): Promise<UserView[]>
+  addUser(email: string, role: Role): Promise<UserView>
+  setUserRole(email: string, role: Role): Promise<UserView>
+  removeUser(email: string): Promise<void>
+}
+
 export interface PipedashService
   extends ProvidersService,
     RunsService,
@@ -262,7 +271,8 @@ export interface PipedashService
     StorageService,
     DevicesService,
     NotificationsService,
-    PlatformService {}
+    PlatformService,
+    UsersService {}
 
 export interface ServerVersionService {
   getServerVersion(): Promise<string>

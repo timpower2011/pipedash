@@ -6,6 +6,7 @@ import { createPlatformApi } from './api/platform'
 import { createProvidersApi } from './api/providers'
 import { createRunsApi } from './api/runs'
 import { createStorageApi } from './api/storage'
+import { createUsersApi } from './api/users'
 import { createViewsApi } from './api/views'
 import { HttpClient } from './http'
 import type { PipedashService, PushService, ServerVersionService } from './types'
@@ -22,4 +23,5 @@ export const apiService: PipedashService & ServerVersionService & PushService = 
   ...createDevicesApi(client),
   ...createNotificationsApi(client),
   ...createPlatformApi(client),
+  ...createUsersApi(client),
 }

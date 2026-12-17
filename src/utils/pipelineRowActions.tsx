@@ -63,7 +63,7 @@ export const rowMenuItems = (row: WorkflowRow | SectionMenuTarget, actions: Pipe
   const providerIds = Array.from(row.providerIds)
   const items: WorkflowMenuItem[] = providerIds.length > 0 ? [refreshItem(providerIds, actions)] : []
 
-  if (row.kind === 'repository') {
+  if (row.kind === 'repository' && actions.can.configure) {
     items.push(actions.pinItem('repository', repositoryRef(row.id)))
   }
 
@@ -76,6 +76,33 @@ export const rowMenuItems = (row: WorkflowRow | SectionMenuTarget, actions: Pipe
   }
 
   return cancel ? [...items, cancel] : items
+}
+
+function operateItems(pipeline: ViewPipeline, actions: PipelineActions, triggerLabel: string): WorkflowMenuItem[] {
+  const trigger = pipeline.actions.trigger
+  const items: WorkflowMenuItem[] = [
+    {
+      label: trigger.allowed || !trigger.reason ? triggerLabel : `${triggerLabel} unavailable: ${trigger.reason}`,
+      icon: triggerIcon(pipeline),
+      disabled: !trigger.allowed,
+      onClick: () => {
+        if (trigger.allowed) {
+          actions.onTrigger(pipeline)
+        }
+      },
+    },
+  ]
+
+  if (pipeline.actions.enable.allowed) {
+    items.push({
+      label: 'Enable',
+      icon: <IconPower size={16} aria-hidden />,
+      disabled: actions.isBusy(pipeline.id),
+      onClick: () => actions.onEnable(pipeline),
+    })
+  }
+
+  return items
 }
 
 export function workflowMenuItems(
@@ -101,31 +128,17 @@ export function workflowMenuItems(
     })
   }
 
-  const trigger = pipeline.actions.trigger
-  const triggerLabel = terminology?.trigger ?? 'Trigger'
+  if (actions.can.operate) {
+    items.push(...operateItems(pipeline, actions, terminology?.trigger ?? 'Trigger'))
+  }
 
-  items.push({
-    label: trigger.allowed || !trigger.reason ? triggerLabel : `${triggerLabel} unavailable: ${trigger.reason}`,
-    icon: triggerIcon(pipeline),
-    disabled: !trigger.allowed,
-    onClick: () => {
-      if (trigger.allowed) {
-        actions.onTrigger(pipeline)
-      }
-    },
-  })
+  items.push(refreshItem([pipeline.provider_id], actions))
 
-  if (pipeline.actions.enable.allowed) {
-    items.push({
-      label: 'Enable',
-      icon: <IconPower size={16} aria-hidden />,
-      disabled: actions.isBusy(pipeline.id),
-      onClick: () => actions.onEnable(pipeline),
-    })
+  if (!actions.can.configure) {
+    return items
   }
 
   items.push(
-    refreshItem([pipeline.provider_id], actions),
     {
       label: pin.label,
       icon: pin.pinned ? <IconPinFilled size={16} aria-hidden /> : <IconPin size={16} aria-hidden />,
@@ -171,12 +184,14 @@ export function workflowSwipeActions(
     onSelect: pin.onToggle,
   }
 
-  if (!pipeline.actions.trigger.allowed) {
-    return [pinAction]
+  const swipes = actions.can.configure ? [pinAction] : []
+
+  if (!actions.can.operate || !pipeline.actions.trigger.allowed) {
+    return swipes
   }
 
   return [
-    pinAction,
+    ...swipes,
     {
       key: 'trigger',
       label: actions.terminology(pipeline.provider_type)?.trigger ?? 'Trigger',

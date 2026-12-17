@@ -5,6 +5,7 @@ import { useRefreshProviders } from '../../../queries/useRefreshQueries'
 import type { PipelineActions } from '../../../types/pipelineRows'
 import type { Pipeline } from '../../../types/pipelines'
 import type { PipelineView, ViewDisplay, ViewPipeline } from '../../../types/views'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { usePipelineNotifyItem } from '../../notifications/components/PipelineNotifyPolicy'
 import { useEnableWorkflow } from '../../runs/queries/useWorkflowQueries'
 import {
@@ -49,6 +50,7 @@ export function usePipelineActions({
   const notifyItem = usePipelineNotifyItem()
   const { cancelItem, dialog: cancelDialog } = useCancelActiveRuns()
   const [, setSearchParams] = useSearchParams()
+  const { can } = useCurrentUser()
   const canRemove = view?.kind === 'custom' && view.capabilities.edit_members
 
   const openView = (id: string) =>
@@ -99,6 +101,7 @@ export function usePipelineActions({
     notifyItem,
     terminology: (providerType) =>
       plugins?.find((plugin) => plugin.provider_type === providerType)?.presentation.terminology,
+    can,
   }
 
   const changeDisplay = (next: ViewDisplay) => {

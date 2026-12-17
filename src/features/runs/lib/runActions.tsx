@@ -27,6 +27,7 @@ export interface RunActionsValue {
   presentation: PluginPresentation
   labels: PipelineTerminology
   canCancel: boolean
+  canOperate: boolean
   cancellingRun: number | null
   reviewingRun: number | null
   rerunningFailedRun: number | null
@@ -69,7 +70,7 @@ export function buildRunActions(value: RunActionsValue, run: PipelineRun): RunAc
     })
   }
 
-  if (state.review.allowed) {
+  if (state.review.allowed && value.canOperate) {
     actions.push(
       {
         id: 'approve',
@@ -93,7 +94,7 @@ export function buildRunActions(value: RunActionsValue, run: PipelineRun): RunAc
     )
   }
 
-  if (state.cancel.allowed || state.force_cancel.allowed) {
+  if (value.canOperate && (state.cancel.allowed || state.force_cancel.allowed)) {
     const cancelling = value.cancellingRun === number
 
     actions.push({
@@ -106,7 +107,7 @@ export function buildRunActions(value: RunActionsValue, run: PipelineRun): RunAc
       swipe: { label: 'Cancel', tone: 'red', primary: true },
       execute: () => value.cancel(run),
     })
-  } else if (state.rerun.allowed) {
+  } else if (value.canOperate && state.rerun.allowed) {
     const busy = value.rerunningRuns.has(number) || value.rerunningFailedRun === number
 
     actions.push({

@@ -8,6 +8,7 @@ import { MetricsSection } from '../../metrics/components/MetricsSection'
 import { NotificationsSection } from '../../notifications/components/NotificationsSection'
 import { ProvidersSection } from '../../providers/components/ProvidersSection'
 import { ProviderTransferActions } from '../../providers/components/ProviderTransferActions'
+import { useSettingsSections } from '../hooks/useSettingsSections'
 import { AboutSection } from './AboutSection'
 import { CacheSection } from './CacheSection'
 import { DevicesSection } from './DevicesSection'
@@ -44,6 +45,7 @@ function sectionContent(section: SettingsSection, onRefresh?: () => Promise<void
 export const SettingsPage = ({ activeSection, onRefresh }: SettingsPageProps): ReactNode => {
   const { isMobile } = useIsMobile()
   const mobileShell = useMobileShell()
+  const sections = useSettingsSections()
   const sectionTitle = SETTINGS_SECTIONS.find((section) => section.id === activeSection)?.label
 
   let padding: string | number = 'xl'
@@ -89,7 +91,7 @@ export const SettingsPage = ({ activeSection, onRefresh }: SettingsPageProps): R
 
   return (
     <Group gap={0} align="stretch" wrap="nowrap" flex={1} mih={0} h="100%">
-      <SettingsSidebar activeSection={activeSection} />
+      <SettingsSidebar activeSection={activeSection} sections={sections} />
       {content}
     </Group>
   )

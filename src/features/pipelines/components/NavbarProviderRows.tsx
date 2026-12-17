@@ -18,7 +18,7 @@ interface ProviderRowsProps {
   retrying: boolean
   onRetry: () => void
   providerMenu: (provider: ProviderSummary) => MenuProps
-  onEditProvider: (id: number) => void
+  onEditProvider: ((id: number) => void) | undefined
 }
 
 function EditProviderAction({ name, onEdit }: { name: string; onEdit: () => void }): ReactNode {
@@ -78,7 +78,9 @@ export const ProviderRows = ({
           menu={providerMenu(provider)}
           to={`/pipelines?provider=${provider.id}`}
           onClick={(event) => openProvider(provider, event)}
-          actions={<EditProviderAction name={provider.name} onEdit={() => onEditProvider(provider.id)} />}
+          actions={
+            onEditProvider && <EditProviderAction name={provider.name} onEdit={() => onEditProvider(provider.id)} />
+          }
         />
       ))}
     </>

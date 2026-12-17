@@ -48,6 +48,19 @@ export function buildSelectionActions({
     selected.length === 1 ? '1 selected pipeline' : `${selected.length} selected pipelines`,
     selected
   )
+  const refresh: SelectionAction = {
+    label: 'Refresh',
+    icon: <IconRefresh size={14} aria-hidden />,
+    loading: refreshing,
+    pendingLabel: 'Refreshing…',
+    disabled: refreshing,
+    onClick: () => actions.onRefreshProviders(selectedProviderIds),
+  }
+  const nonConfig = cancel ? [refresh, cancel] : [refresh]
+
+  if (!actions.can.configure) {
+    return nonConfig
+  }
 
   return [
     {
@@ -71,15 +84,7 @@ export function buildSelectionActions({
           finish
         ),
     },
-    {
-      label: 'Refresh',
-      icon: <IconRefresh size={14} aria-hidden />,
-      loading: refreshing,
-      pendingLabel: 'Refreshing…',
-      disabled: refreshing,
-      onClick: () => actions.onRefreshProviders(selectedProviderIds),
-    },
-    ...(cancel ? [cancel] : []),
+    ...nonConfig,
     {
       label: 'New view…',
       icon: <IconFolderPlus size={14} aria-hidden />,

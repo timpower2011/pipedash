@@ -61,6 +61,7 @@ test('saving a new retention re-reads run history without deleting the cached ru
   }
   const historyReads: number[] = []
   const requests: string[] = []
+  context.mock.method(apiService, 'getCurrentUser', async () => null)
   context.mock.method(apiService, 'getPipelineMetricsConfig', async () => ({ ...config }))
   context.mock.method(
     apiService,

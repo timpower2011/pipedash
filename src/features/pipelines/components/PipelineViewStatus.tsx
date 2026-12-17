@@ -14,6 +14,7 @@ import { getErrorCode } from '../../../types/errors'
 import type { ProviderRecovery, ProviderSummary } from '../../../types/providers'
 import type { ViewDisplay } from '../../../types/views'
 import { isDesktopTauri } from '../../../utils/platform'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import type { PipelineViewPageModel } from '../hooks/usePipelineViewModel'
 import { usePipelineViewStore } from '../stores/pipelineViewStore'
 import { PipelineViewNav, PipelineViewToolbar } from './PipelineViewToolbar'
@@ -74,6 +75,12 @@ export function PipelineViewStatus({
 }: PipelineViewStatusProps): ReactNode {
   const { error, loading, retrying, providers, page, view, display } = model
   const openAddProviderModal = useProviderStore((s) => s.openAddProviderModal)
+  const { can } = useCurrentUser()
+  const addProvider = can.configure && (
+    <Button size="sm" onClick={openAddProviderModal}>
+      Add provider
+    </Button>
+  )
 
   if (getErrorCode(error) === 'NOT_FOUND') {
     return (
@@ -112,11 +119,7 @@ export function PipelineViewStatus({
           icon={<IconPlugConnected size={24} aria-hidden />}
           title="No providers configured"
           description="Add a CI/CD provider to start monitoring your pipelines and workflows."
-          action={
-            <Button size="sm" onClick={openAddProviderModal}>
-              Add provider
-            </Button>
-          }
+          action={addProvider}
         />
       </PageContainer>
     )
@@ -157,6 +160,7 @@ export function PipelineViewEmptyState({
   onRetry: () => void
 }): ReactNode {
   const { page, view, kind, mobileShell, showHidden, filtersActive, providers, query } = model
+  const { can } = useCurrentUser()
 
   if (!page || !view) {
     return null
@@ -228,6 +232,12 @@ export function PipelineViewEmptyState({
   }
 
   if (kind === 'pinned') {
+    const managePins = can.configure && (
+      <Button variant="default" size="sm" onClick={() => usePipelineViewStore.getState().openEditor('pinned')}>
+        Manage pins
+      </Button>
+    )
+
     return (
       <EmptyState
         icon={<IconPin size={24} aria-hidden />}
@@ -238,9 +248,7 @@ export function PipelineViewEmptyState({
             <Button component={Link} to="/pipelines" variant="default" size="sm">
               Browse {terminology.items}
             </Button>
-            <Button variant="default" size="sm" onClick={() => usePipelineViewStore.getState().openEditor('pinned')}>
-              Manage pins
-            </Button>
+            {managePins}
           </Group>
         }
       />
@@ -257,7 +265,7 @@ export function PipelineViewEmptyState({
           : "No pipelines match this view's rules in config.toml."
       }
       action={
-        view.capabilities.edit_rules ? (
+        view.capabilities.edit_rules && can.configure ? (
           <Button variant="default" size="sm" onClick={() => usePipelineViewStore.getState().openEditor(view.id)}>
             Edit view
           </Button>

@@ -8,6 +8,7 @@ import { useProviders } from '../../../queries/useProvidersQueries'
 import type { ProviderSummary } from '../../../types/providers'
 import type { PipelineView } from '../../../types/views'
 import { formatCount } from '../../../utils/formatCount'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { useNotifyItems } from '../../notifications/hooks/useNotifyItems'
 import { ProviderAvatar, providerStatus } from '../../providers/components/ProviderPresentation'
 import { useProviderCancelItems } from '../hooks/useCancelActiveRuns'
@@ -32,6 +33,7 @@ export function PipelineViewTabs(): ReactNode {
   const openManage = usePipelineViewStore((s) => s.openManage)
   const contextMenu = useContextMenu()
   const menuItems = useViewMenuItems(views, 'horizontal')
+  const { can } = useCurrentUser()
 
   const leading = views.filter((g) => g.kind === 'all')
   const movable = views.filter((g) => g.capabilities.reorder && g.parent === null)
@@ -50,7 +52,7 @@ export function PipelineViewTabs(): ReactNode {
       value={providerTabId(provider.id)}
       className="interactive-surface"
       aria-label={`${provider.name}, ${formatCount(provider.pipeline_count, 'pipeline')}, ${providerStatus(provider).text}`}
-      {...contextMenu(() => [...providerItems(provider), providerItem(provider)])}
+      {...contextMenu(() => [...providerItems(provider), ...(can.configure ? [providerItem(provider)] : [])])}
     >
       <Group gap="3xs" wrap="nowrap">
         <ProviderAvatar provider={provider} size={16} />
@@ -96,23 +98,27 @@ export function PipelineViewTabs(): ReactNode {
               providers={providers}
               renderTab={tab}
               renderProviderTab={providerTab}
-              disabled={reordering}
+              disabled={reordering || !can.configure}
               onReorder={(order) => reorder(order)}
             />
           </Suspense>
           {trailing.map(tab)}
         </Tabs.List>
       </Tabs>
-      <Tooltip label="New view…">
-        <ActionIcon variant="subtle" color="gray" aria-label="New view…" onClick={() => openEditor(null)}>
-          <IconPlus size={16} aria-hidden />
-        </ActionIcon>
-      </Tooltip>
-      <Tooltip label="Manage views">
-        <ActionIcon variant="subtle" color="gray" aria-label="Manage views" onClick={openManage}>
-          <IconAdjustments size={16} aria-hidden />
-        </ActionIcon>
-      </Tooltip>
+      {can.configure && (
+        <>
+          <Tooltip label="New view…">
+            <ActionIcon variant="subtle" color="gray" aria-label="New view…" onClick={() => openEditor(null)}>
+              <IconPlus size={16} aria-hidden />
+            </ActionIcon>
+          </Tooltip>
+          <Tooltip label="Manage views">
+            <ActionIcon variant="subtle" color="gray" aria-label="Manage views" onClick={openManage}>
+              <IconAdjustments size={16} aria-hidden />
+            </ActionIcon>
+          </Tooltip>
+        </>
+      )}
       {dialog}
     </Group>
   )

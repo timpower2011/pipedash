@@ -6,6 +6,7 @@ import { tauriPlatformService } from './tauri/platform'
 import { providersTauriService } from './tauri/providers'
 import { runsTauriService } from './tauri/runs'
 import { storageTauriService } from './tauri/storage'
+import { usersTauriService } from './tauri/users'
 import { viewsTauriService } from './tauri/views'
 import type { NativeOnlyService, PipedashService } from './types'
 
@@ -19,4 +20,5 @@ export const tauriService: PipedashService & NativeOnlyService = {
   ...devicesTauriService,
   ...notificationsTauriService,
   ...tauriPlatformService,
+  ...usersTauriService,
 }

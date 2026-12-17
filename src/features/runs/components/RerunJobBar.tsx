@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { usePluginPresentation } from '../../../queries/usePluginsQueries'
 import { useRerunJob } from '../../../queries/useRunHistoryQueries'
 import type { RunLogNode } from '../../../types/logs'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { useRunDetails } from '../queries/useRunDetailsQuery'
 
 interface RerunJobBarProps {
@@ -17,8 +18,9 @@ export const RerunJobBar = ({ pipelineId, runNumber, providerType, node }: Rerun
   const { data: run } = useRunDetails(pipelineId, runNumber)
   const presentation = usePluginPresentation(providerType)
   const rerunJob = useRerunJob()
+  const { can } = useCurrentUser()
 
-  if (!run?.actions.rerun_job.allowed || !presentation) {
+  if (!can.operate || !run?.actions.rerun_job.allowed || !presentation) {
     return null
   }
 

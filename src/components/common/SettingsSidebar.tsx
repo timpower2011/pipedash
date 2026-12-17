@@ -28,22 +28,32 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['id']
 export const isSettingsSection = (value: string | undefined): value is SettingsSection =>
   SETTINGS_SECTIONS.some((section) => section.id === value)
 
-export const SettingsSidebar = ({ activeSection }: { activeSection: SettingsSection }): ReactNode => (
-  <ScrollArea w={280} px="md" py="md" style={{ flexShrink: 0 }}>
-    <Stack component="nav" aria-label="Settings" gap="xs">
-      {SETTINGS_SECTIONS.map((section) => (
-        <NavLink
-          key={section.id}
-          component={Link}
-          to={`/settings/${section.id}`}
-          replace
-          active={activeSection === section.id}
-          aria-current={activeSection === section.id ? 'page' : undefined}
-          label={section.label}
-          leftSection={section.icon}
-          variant="light"
-        />
-      ))}
-    </Stack>
-  </ScrollArea>
-)
+export type SettingsSectionItem = (typeof SETTINGS_SECTIONS)[number]
+
+export function SettingsSidebar({
+  activeSection,
+  sections,
+}: {
+  activeSection: SettingsSection
+  sections: SettingsSectionItem[]
+}): ReactNode {
+  return (
+    <ScrollArea w={280} px="md" py="md" style={{ flexShrink: 0 }}>
+      <Stack component="nav" aria-label="Settings" gap="xs">
+        {sections.map((section) => (
+          <NavLink
+            key={section.id}
+            component={Link}
+            to={`/settings/${section.id}`}
+            replace
+            active={activeSection === section.id}
+            aria-current={activeSection === section.id ? 'page' : undefined}
+            label={section.label}
+            leftSection={section.icon}
+            variant="light"
+          />
+        ))}
+      </Stack>
+    </ScrollArea>
+  )
+}

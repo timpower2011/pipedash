@@ -9,6 +9,7 @@ import { PullToRefresh } from '../../../components/layout/PullRefreshContext'
 import { useIsMobile, useMobileShell } from '../../../hooks/useIsMobile'
 import type { Pipeline } from '../../../types/pipelines'
 import { triggerIcon } from '../../../utils/pipelineRowActions'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { PipelineMetricsView } from '../../metrics/components/PipelineMetricsView'
 import { usePipelineNotifyItem } from '../../notifications/components/PipelineNotifyPolicy'
 import { useBulkCancelRuns } from '../hooks/useBulkCancelRuns'
@@ -36,6 +37,7 @@ export function RunHistoryPage({ pipeline, tab, onTabChange, onBack }: RunHistor
   const { labels, canCancel, cancellingRun, openTrigger, triggerBlockedReason } = useRunActions()
   const data = useRunHistoryPageData(pipeline)
   const notifyItem = usePipelineNotifyItem()
+  const { can } = useCurrentUser()
   const columns = useRunHistoryColumns(pipeline.provider_id)
   const [customization, setCustomization] = useState({ session: 0, opened: false })
   const [selecting, setSelecting] = useState(false)
@@ -60,7 +62,7 @@ export function RunHistoryPage({ pipeline, tab, onTabChange, onBack }: RunHistor
   const historyLoading = columns.loading || (!data.hasData && !data.isError)
   const canSelect = !selecting && data.runs.some(selection.isRunCancellable)
   const historyMenu = tab === 'history' && !historyLoading
-  const canTrigger = !triggerBlockedReason
+  const canTrigger = can.operate && !triggerBlockedReason
   const notify = notifyItem(pipeline)
 
   const historyContent = historyLoading ? (
@@ -94,14 +96,16 @@ export function RunHistoryPage({ pipeline, tab, onTabChange, onBack }: RunHistor
           )}
           {historyMenu && canSelect && <Menu.Item onClick={() => setSelecting(true)}>Select</Menu.Item>}
           {historyMenu && <Menu.Item onClick={() => setFiltersOpen(true)}>Filter</Menu.Item>}
-          <Menu.Item leftSection={notify.icon} onClick={notify.onClick}>
-            {notify.label}
-          </Menu.Item>
+          {can.configure && (
+            <Menu.Item leftSection={notify.icon} onClick={notify.onClick}>
+              {notify.label}
+            </Menu.Item>
+          )}
         </NavBarMenu>
       )}
       <RunHistoryHeader
         pipeline={pipeline}
-        showCustomize={tab === 'history'}
+        showCustomize={tab === 'history' && can.configure}
         customizationDisabled={columns.loading || !!columns.error}
         onBack={onBack}
         onCustomize={() => setCustomization((previous) => ({ session: previous.session + 1, opened: true }))}

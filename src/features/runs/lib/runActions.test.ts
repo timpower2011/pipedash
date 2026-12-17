@@ -33,6 +33,7 @@ const context = (overrides: Partial<RunActionsValue> = {}): RunActionsValue => (
   presentation: pluginPresentationFixture(),
   labels: pluginPresentationFixture().terminology,
   canCancel: true,
+  canOperate: true,
   cancellingRun: null,
   reviewingRun: null,
   rerunningFailedRun: null,
@@ -140,4 +141,20 @@ test('force cancel is an option of the one cancel action, never a second action'
     ?.execute()
   assert.equal(calls, 1)
   assert.deepEqual(swipeKeys(value, running), ['cancel'])
+})
+
+test('without the operate permission a run offers only its details, on every surface', () => {
+  const value = context({ canOperate: false })
+  const runs = [
+    run(),
+    run({ status: 'running', actions: runActionsFixture({ cancel: allowed, force_cancel: allowed, review: allowed }) }),
+  ]
+
+  for (const target of runs) {
+    assert.deepEqual(
+      buildRunActions(value, target).map((action) => action.id),
+      ['details']
+    )
+    assert.deepEqual(swipeKeys(value, target), [])
+  }
 })

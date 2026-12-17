@@ -31,8 +31,8 @@ interface NavbarTreeProps {
   providerMenu: (provider: ProviderSummary) => MenuProps
   viewMenu: (view: PipelineView | undefined) => MenuProps | undefined
   pinMenu: (pin: PinnedItem) => MenuProps
-  onEditProvider: (id: number) => void
-  onCreateView: () => void
+  onEditProvider: ((id: number) => void) | undefined
+  onCreateView: (() => void) | undefined
   readFailures: ReadFailure[]
 }
 
@@ -162,7 +162,7 @@ export const NavbarTree = ({
         />
       )}
       {viewsOpen && renderViewRows(otherNodes, 1)}
-      {views && !searching && !views.some((view) => view.kind === 'custom') && (
+      {onCreateView && views && !searching && !views.some((view) => view.kind === 'custom') && (
         <Button
           leftSection={<IconPlus size={16} aria-hidden />}
           variant="default"

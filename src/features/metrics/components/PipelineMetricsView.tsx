@@ -16,6 +16,7 @@ import type { AggregationPeriod, MetricType } from '../../../types/metrics'
 import { type DateRange, isDateRange } from '../../../utils/dateRange'
 import { displayErrorNotification } from '../../../utils/errorDisplay'
 import { formatCount } from '../../../utils/formatCount'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { useMetricsEventListeners } from '../hooks/useMetricsEventListeners'
 import {
   AGGREGATION_PERIOD_OPTIONS,
@@ -47,6 +48,7 @@ export const PipelineMetricsView = ({ pipelineId, pipelineName, repository }: Pi
   const aggregationPeriod: AggregationPeriod = isAggregationPeriod(filters.period) ? filters.period : 'hourly'
 
   const [configModalOpened, setConfigModalOpened] = useState(false)
+  const { can } = useCurrentUser()
   const [showDetailPage, setShowDetailPage] = useState(false)
   const [selectedMetricType, setSelectedMetricType] = useState<MetricType>('run_duration')
 
@@ -139,6 +141,18 @@ export const PipelineMetricsView = ({ pipelineId, pipelineName, repository }: Pi
     />
   ) : null
 
+  const openConfig = () => setConfigModalOpened(true)
+  const enableMetrics = can.configure && (
+    <Button size="sm" leftSection={<IconAdjustments size={16} aria-hidden />} onClick={openConfig}>
+      Enable metrics
+    </Button>
+  )
+  const configureRow = can.configure && (
+    <IosGroup footer={`Metrics are kept for ${formatCount(retentionDays, 'day')}.`}>
+      <IosRow title="Configure metrics" icon={<IconAdjustments size={16} aria-hidden />} chevron onClick={openConfig} />
+    </IosGroup>
+  )
+
   const renderContent = () => {
     if (configError && !pipelineConfig.data) {
       return configError
@@ -154,15 +168,7 @@ export const PipelineMetricsView = ({ pipelineId, pipelineName, repository }: Pi
           icon={<IconChartLine size={24} aria-hidden />}
           title="Metrics are turned off for this pipeline"
           description="Turn on metrics collection to track run duration, success rate, and run frequency over time."
-          action={
-            <Button
-              size="sm"
-              leftSection={<IconAdjustments size={16} aria-hidden />}
-              onClick={() => setConfigModalOpened(true)}
-            >
-              Enable metrics
-            </Button>
-          }
+          action={enableMetrics}
         />
       )
     }
@@ -194,14 +200,7 @@ export const PipelineMetricsView = ({ pipelineId, pipelineName, repository }: Pi
 
           {cards}
 
-          <IosGroup footer={`Metrics are kept for ${formatCount(retentionDays, 'day')}.`}>
-            <IosRow
-              title="Configure metrics"
-              icon={<IconAdjustments size={16} aria-hidden />}
-              chevron
-              onClick={() => setConfigModalOpened(true)}
-            />
-          </IosGroup>
+          {configureRow}
         </Stack>
       )
     }
@@ -227,14 +226,16 @@ export const PipelineMetricsView = ({ pipelineId, pipelineName, repository }: Pi
               w={130}
             />
           </Group>
-          <Button
-            size="sm"
-            variant="default"
-            leftSection={<IconAdjustments size={16} aria-hidden />}
-            onClick={() => setConfigModalOpened(true)}
-          >
-            Configure metrics
-          </Button>
+          {can.configure && (
+            <Button
+              size="sm"
+              variant="default"
+              leftSection={<IconAdjustments size={16} aria-hidden />}
+              onClick={openConfig}
+            >
+              Configure metrics
+            </Button>
+          )}
         </Group>
 
         {cards}

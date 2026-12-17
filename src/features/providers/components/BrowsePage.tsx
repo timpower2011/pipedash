@@ -20,6 +20,7 @@ import { useNotificationCenterStore } from '../../../stores/notificationCenterSt
 import { useProviderStore } from '../../../stores/providerStore'
 import type { ProviderSummary } from '../../../types/providers'
 import type { PipelineView } from '../../../types/views'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { useNotifyItems } from '../../notifications/hooks/useNotifyItems'
 import { usePipelineViews } from '../../pipelines/queries/usePipelineViewQueries'
 import { useProviderNavigation } from '../queries/useProviderNavigation'
@@ -40,20 +41,24 @@ function ProviderRow({ provider, onEdit, onRemove }: ProviderRowProps) {
   const signIn = useProviderSignIn()
   const openStatus = useNotificationCenterStore((state) => state.open)
   const mute = useNotifyItems().providerItem(provider)
+  const { can } = useCurrentUser()
 
-  const items = [
-    provider.recovery === 'sign_in' && (
-      <Menu.Item key="sign-in" leftSection={<IconLogin size={16} aria-hidden />} onClick={() => signIn(provider.id)}>
-        Sign in
-      </Menu.Item>
-    ),
+  const status = (
     <Menu.Item
       key="status"
       leftSection={<IconActivity size={16} aria-hidden />}
       onClick={() => openStatus({ type: 'provider', providerId: provider.id })}
     >
       Provider status
-    </Menu.Item>,
+    </Menu.Item>
+  )
+  const items = [
+    provider.recovery === 'sign_in' && (
+      <Menu.Item key="sign-in" leftSection={<IconLogin size={16} aria-hidden />} onClick={() => signIn(provider.id)}>
+        Sign in
+      </Menu.Item>
+    ),
+    status,
     <Menu.Item key="mute" leftSection={mute.icon} onClick={mute.onClick}>
       {mute.label}
     </Menu.Item>,
@@ -73,10 +78,14 @@ function ProviderRow({ provider, onEdit, onRemove }: ProviderRowProps) {
       chevron
       longPressMenu
       onClick={() => openProvider(provider)}
-      swipeActions={[
-        { key: 'remove', label: 'Remove', tone: 'red', onSelect: onRemove },
-        { key: 'edit', label: 'Edit', tone: 'blue', primary: true, onSelect: onEdit },
-      ]}
+      swipeActions={
+        can.configure
+          ? [
+              { key: 'remove', label: 'Remove', tone: 'red', onSelect: onRemove },
+              { key: 'edit', label: 'Edit', tone: 'blue', primary: true, onSelect: onEdit },
+            ]
+          : []
+      }
       menu={
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
@@ -86,7 +95,7 @@ function ProviderRow({ provider, onEdit, onRemove }: ProviderRowProps) {
           </Menu.Target>
           <Menu.Dropdown>
             <Menu.Label>{provider.name}</Menu.Label>
-            {items}
+            {can.configure ? items : status}
             <ActionSheetCancel />
           </Menu.Dropdown>
         </Menu>
@@ -117,6 +126,7 @@ export function BrowsePage(): ReactNode {
   const openAddProviderModal = useProviderStore((s) => s.openAddProviderModal)
   const requestEditProvider = useProviderStore((s) => s.requestEditProvider)
   const confirmRemove = useConfirmRemoveProvider()
+  const { can } = useCurrentUser()
   const {
     data: views,
     isLoading: loadingViews,
@@ -172,7 +182,7 @@ export function BrowsePage(): ReactNode {
 
       <IosGroup
         header="Providers"
-        footer={providers.length === 0 ? 'Add a provider to see its pipelines here.' : undefined}
+        footer={providers.length === 0 && can.configure ? 'Add a provider to see its pipelines here.' : undefined}
       >
         {providers.map((provider) => (
           <ProviderRow
@@ -182,11 +192,13 @@ export function BrowsePage(): ReactNode {
             onRemove={() => confirmRemove(provider.id, provider.name)}
           />
         ))}
-        <IosRow
-          icon={<IconPlus size={16} />}
-          title={<AccentText>Add provider</AccentText>}
-          onClick={openAddProviderModal}
-        />
+        {can.configure && (
+          <IosRow
+            icon={<IconPlus size={16} />}
+            title={<AccentText>Add provider</AccentText>}
+            onClick={openAddProviderModal}
+          />
+        )}
       </IosGroup>
     </Stack>
   )

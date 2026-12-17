@@ -5,6 +5,7 @@ import { PageHeader } from '../../../components/common/PageHeader'
 import { useIsMobile, useMobileShell } from '../../../hooks/useIsMobile'
 import type { Pipeline } from '../../../types/pipelines'
 import { triggerIcon } from '../../../utils/pipelineRowActions'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import { PipelineNotifyMenu } from '../../notifications/components/PipelineNotifyMenu'
 import { useRunActions } from './RunActionsContext'
 
@@ -23,6 +24,7 @@ function HeaderActions({
   onCustomize,
 }: Omit<RunHistoryHeaderProps, 'onBack'>): ReactNode {
   const { labels, openTrigger, triggerBlockedReason } = useRunActions()
+  const { can } = useCurrentUser()
 
   return (
     <Group gap="sm" wrap="nowrap" style={{ minWidth: 'fit-content' }}>
@@ -38,18 +40,20 @@ function HeaderActions({
           Customize columns
         </Button>
       )}
-      <PipelineNotifyMenu pipeline={pipeline} />
-      <Tooltip label={triggerBlockedReason} disabled={!triggerBlockedReason} multiline w={280}>
-        <Button
-          type="button"
-          size="sm"
-          leftSection={triggerIcon(pipeline)}
-          onClick={openTrigger}
-          {...(triggerBlockedReason ? { 'aria-disabled': true, 'data-disabled': true } : {})}
-        >
-          {labels.trigger}
-        </Button>
-      </Tooltip>
+      {can.configure && <PipelineNotifyMenu pipeline={pipeline} />}
+      {can.operate && (
+        <Tooltip label={triggerBlockedReason} disabled={!triggerBlockedReason} multiline w={280}>
+          <Button
+            type="button"
+            size="sm"
+            leftSection={triggerIcon(pipeline)}
+            onClick={openTrigger}
+            {...(triggerBlockedReason ? { 'aria-disabled': true, 'data-disabled': true } : {})}
+          >
+            {labels.trigger}
+          </Button>
+        </Tooltip>
+      )}
     </Group>
   )
 }
