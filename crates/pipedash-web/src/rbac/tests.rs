@@ -1,3 +1,5 @@
+use std::env::VarError;
+use std::ffi::OsString;
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -194,8 +196,20 @@ const SECRET: &str = "proxy-secret";
 const SECRET_HEADER: &str = "X-Pipedash-Proxy-Secret";
 const EMAIL_HEADER: &str = "X-Forwarded-Email";
 
-fn config() -> RbacConfig {
+fn config() -> Option<RbacConfig> {
     RbacConfig::parse(SECRET, None, " Boss@7-Eleven.vn ,, ,ops@x.vn ").unwrap()
+}
+
+fn set(value: &str) -> Result<String, VarError> {
+    Ok(value.into())
+}
+
+fn unset() -> Result<String, VarError> {
+    Err(VarError::NotPresent)
+}
+
+fn not_unicode() -> Result<String, VarError> {
+    Err(VarError::NotUnicode(OsString::from("not unicode")))
 }
 
 fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
@@ -223,10 +237,45 @@ fn user(email: &str, role: Role, locked: bool) -> Option<CurrentUser> {
 
 #[test]
 fn roles_stay_off_without_a_secret() {
-    assert!(RbacConfig::parse("", None, "a@x.vn").is_none());
-    assert!(RbacConfig::parse("  ", None, "a@x.vn").is_none());
-    assert!(RbacConfig::parse(SECRET, Some("bad header"), "").is_none());
-    assert!(RbacConfig::parse(SECRET, None, "").is_some());
+    assert!(RbacConfig::from_vars(unset(), unset(), set("a@x.vn"))
+        .unwrap()
+        .is_none());
+    assert!(RbacConfig::from_vars(set(""), unset(), unset())
+        .unwrap()
+        .is_none());
+    assert!(
+        RbacConfig::from_vars(set("  "), set("X-Forwarded-Email"), unset())
+            .unwrap()
+            .is_none()
+    );
+    assert!(RbacConfig::from_vars(set(SECRET), unset(), unset())
+        .unwrap()
+        .is_some());
+    assert!(
+        RbacConfig::from_vars(set(SECRET), set("X-Auth-Request-Email"), set("a@x.vn"))
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn invalid_role_trust_config_is_an_error() {
+    let cases = [
+        (set(SECRET), set("bad header"), unset()),
+        (unset(), set("bad header"), unset()),
+        (not_unicode(), unset(), unset()),
+        (set(SECRET), not_unicode(), unset()),
+        (set(SECRET), unset(), not_unicode()),
+        (unset(), unset(), not_unicode()),
+    ];
+
+    for (secret, header, admins) in cases {
+        let label = format!("{secret:?} {header:?} {admins:?}");
+        assert!(
+            RbacConfig::from_vars(secret, header, admins).is_err(),
+            "{label}"
+        );
+    }
 }
 
 #[tokio::test]

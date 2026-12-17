@@ -16,6 +16,7 @@ use pipedash_core::infrastructure::{
     StorageManager,
 };
 use pipedash_core::CoreContext;
+use pipedash_web::rbac::resolve::RbacConfig;
 use pipedash_web::state::AppState;
 use pipedash_web::ws::event_bus::WebSocketEventBus;
 use pipedash_web::{
@@ -121,6 +122,8 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!("Starting Pipedash API server");
 
+    let rbac = RbacConfig::from_env().context("Invalid role trust configuration")?;
+
     let ws_event_bus = Arc::new(WebSocketEventBus::new());
     let plugin_registry = Arc::new(pipedash_plugins::registry());
 
@@ -217,6 +220,8 @@ async fn main() -> anyhow::Result<()> {
 
         app_state
     };
+
+    let app_state = app_state.with_rbac(rbac);
 
     if let Ok(token) = std::env::var("PIPEDASH_VAULT_PASSWORD") {
         app_state.set_api_token(&token);

@@ -78,7 +78,7 @@ impl AppState {
             default_relay: None,
             closing: Arc::new(watch::channel(false).0),
             api_token: Arc::default(),
-            rbac: RbacConfig::from_env().map(Arc::new),
+            rbac: None,
         }
     }
 
@@ -191,9 +191,8 @@ impl AppState {
         self.rbac.as_deref()
     }
 
-    #[cfg(test)]
-    pub(crate) fn with_rbac(mut self, rbac: RbacConfig) -> Self {
-        self.rbac = Some(Arc::new(rbac));
+    pub fn with_rbac(mut self, rbac: Option<RbacConfig>) -> Self {
+        self.rbac = rbac.map(Arc::new);
         self
     }
 

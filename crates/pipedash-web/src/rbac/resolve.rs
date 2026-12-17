@@ -1,5 +1,7 @@
 use std::collections::HashSet;
+use std::env::VarError;
 
+use anyhow::Context;
 use axum::extract::{
     Request,
     State,
@@ -42,47 +44,67 @@ pub struct CurrentUser {
     pub locked: bool,
 }
 
+fn present(value: Result<String, VarError>, name: &str) -> anyhow::Result<Option<String>> {
+    match value {
+        Ok(value) => Ok(Some(value)),
+        Err(VarError::NotPresent) => Ok(None),
+        Err(VarError::NotUnicode(_)) => anyhow::bail!("{name} is not valid UTF-8"),
+    }
+}
+
 fn normalize_email(email: &str) -> String {
     email.trim().to_lowercase()
 }
 
 impl RbacConfig {
-    pub fn from_env() -> Option<Self> {
-        let var = |name| std::env::var(name).ok();
+    pub fn from_env() -> anyhow::Result<Option<Self>> {
+        Self::from_vars(
+            std::env::var("PIPEDASH_PROXY_SECRET"),
+            std::env::var("PIPEDASH_TRUSTED_EMAIL_HEADER"),
+            std::env::var("PIPEDASH_ADMIN_EMAILS"),
+        )
+    }
+
+    pub(crate) fn from_vars(
+        secret: Result<String, VarError>, email_header: Result<String, VarError>,
+        admin_emails: Result<String, VarError>,
+    ) -> anyhow::Result<Option<Self>> {
+        let secret = present(secret, "PIPEDASH_PROXY_SECRET")?;
+        let email_header = present(email_header, "PIPEDASH_TRUSTED_EMAIL_HEADER")?;
+        let admin_emails = present(admin_emails, "PIPEDASH_ADMIN_EMAILS")?;
+
         Self::parse(
-            &var("PIPEDASH_PROXY_SECRET").unwrap_or_default(),
-            var("PIPEDASH_TRUSTED_EMAIL_HEADER").as_deref(),
-            &var("PIPEDASH_ADMIN_EMAILS").unwrap_or_default(),
+            secret.as_deref().unwrap_or_default(),
+            email_header.as_deref(),
+            admin_emails.as_deref().unwrap_or_default(),
         )
     }
 
     pub(crate) fn parse(
         secret: &str, email_header: Option<&str>, admin_emails: &str,
-    ) -> Option<Self> {
-        let proxy_secret = secret.trim();
-        if proxy_secret.is_empty() {
-            return None;
-        }
+    ) -> anyhow::Result<Option<Self>> {
         let header = email_header
             .map(str::trim)
             .filter(|header| !header.is_empty())
             .unwrap_or(DEFAULT_EMAIL_HEADER);
-        let email_header = HeaderName::try_from(header)
-            .inspect_err(|error| {
-                tracing::error!(%error, header, "Roles are off: the trusted email header name is invalid");
-            })
-            .ok()?;
+        let email_header = HeaderName::try_from(header).with_context(|| {
+            format!("PIPEDASH_TRUSTED_EMAIL_HEADER is not a valid header name: {header:?}")
+        })?;
+        let proxy_secret = secret.trim();
+        if proxy_secret.is_empty() {
+            return Ok(None);
+        }
         let admin_emails = admin_emails
             .split(',')
             .map(normalize_email)
             .filter(|email| !email.is_empty())
             .collect();
 
-        Some(Self {
+        Ok(Some(Self {
             proxy_secret: proxy_secret.to_string(),
             email_header,
             admin_emails,
-        })
+        }))
     }
 
     fn proxied(&self, headers: &HeaderMap) -> bool {
