@@ -119,7 +119,9 @@ fn is_viewer_read(route: &str) -> bool {
 }
 
 fn is_viewer_post(route: &str) -> bool {
-    post_allowed(route) && !(route.starts_with("providers/") && route.split('/').count() != 3)
+    post_allowed(route)
+        && route != "devices/pairing"
+        && !(route.starts_with("providers/") && route.split('/').count() != 3)
 }
 
 fn required_role(method: &Method, route: &str) -> Role {

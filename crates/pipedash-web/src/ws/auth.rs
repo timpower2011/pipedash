@@ -8,7 +8,6 @@ use super::protocol::{
     Identity,
     AUTH_FAILED_MESSAGE,
 };
-use crate::rbac::resolve::CurrentUser;
 use crate::state::AppState;
 
 async fn touch_device(state: &AppState, id: &str) {
@@ -71,15 +70,14 @@ impl Connection {
         }
     }
 
-    pub(super) async fn on_proxied(&mut self, user: CurrentUser) -> bool {
-        let identity = Identity::Proxied {
-            email: user.email,
-            role: user.role,
-        };
-        self.authenticated(identity, None).await
+    pub(super) async fn on_proxied(&mut self) -> bool {
+        self.authenticated(Identity::Proxied, None).await
     }
 
     pub(super) async fn on_auth(&mut self, token: &str) -> bool {
+        if matches!(self.identity, Some(Identity::Proxied)) {
+            return self.authenticated(Identity::Proxied, None).await;
+        }
         if self.events.is_none() {
             self.events = Some(self.state.ws_event_bus.subscribe());
         }
@@ -119,6 +117,11 @@ impl Connection {
     }
 
     pub(super) async fn on_claim(&mut self, code: &str, name: &str, platform: &str) -> bool {
+        if matches!(self.identity, Some(Identity::Proxied)) {
+            self.reject("ROLE_FORBIDDEN", "Signed-in users can't pair devices here.")
+                .await;
+            return false;
+        }
         let Ok(core) = self.state.core().await else {
             if self.state.desktop_host.is_some() {
                 self.reject("HOST_LOCKED", crate::HOST_LOCKED_MESSAGE).await;

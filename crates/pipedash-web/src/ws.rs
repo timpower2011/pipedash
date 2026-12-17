@@ -63,12 +63,10 @@ async fn handle_socket(socket: WebSocket, state: AppState, user: Option<CurrentU
     let auth_deadline = tokio::time::sleep(AUTH_TIMEOUT);
     tokio::pin!(auth_deadline);
 
-    if let Some(user) = user {
-        if !conn.on_proxied(user).await {
-            drop(conn);
-            let _ = writer.await;
-            return;
-        }
+    if user.is_some() && !conn.on_proxied().await {
+        drop(conn);
+        let _ = writer.await;
+        return;
     }
 
     loop {

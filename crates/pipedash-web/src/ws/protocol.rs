@@ -11,9 +11,8 @@ use serde::{
 };
 use serde_json::json;
 
-use crate::rbac::rules::Role;
-
 pub(super) const AUTH_FAILED_MESSAGE: &str = "This device isn't paired with this Pipedash.";
+pub(super) const PROXIED_SOCKET_REFUSED: &str = r#"{"code":"ROLE_FORBIDDEN","message":"Signed-in users can't send requests over this socket."}"#;
 pub(super) const RESPONSE_TOO_LARGE: &str = r#"{"code":"RESPONSE_TOO_LARGE","message":"The response is too large to send to this device."}"#;
 pub(super) const INVALID_PATH: &str = r#"{"code":"BAD_REQUEST","message":"Invalid request path."}"#;
 pub(super) const TOO_MANY_REQUESTS: &str = r#"{"code":"TOO_MANY_REQUESTS","message":"This device sent too many requests at once. Try again."}"#;
@@ -59,7 +58,7 @@ pub(super) enum Identity {
     Anonymous,
     Operator(String),
     Device { id: String, token: String },
-    Proxied { email: String, role: Role },
+    Proxied,
 }
 
 pub(super) fn event_frame(event: &CoreEvent) -> Option<String> {

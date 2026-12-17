@@ -119,6 +119,7 @@ fn minimum_role_per_route() {
         (Method::GET, "/api/v1/providers/7/", Role::Admin),
         (Method::GET, "/api/v1/me", Role::Viewer),
         (Method::GET, "/api/v1/ws", Role::Viewer),
+        (Method::POST, "/api/v1/devices/pairing", Role::Admin),
     ];
 
     for (method, path, role) in cases {
@@ -139,6 +140,16 @@ fn a_refusal_names_the_needed_role() {
     assert_eq!(
         allows(Role::Operator, &Method::POST, "/api/v1/providers/draft"),
         Err(Role::Admin)
+    );
+    for role in [Role::Viewer, Role::Operator] {
+        assert_eq!(
+            allows(role, &Method::POST, "/api/v1/devices/pairing"),
+            Err(Role::Admin)
+        );
+    }
+    assert_eq!(
+        allows(Role::Admin, &Method::POST, "/api/v1/devices/pairing"),
+        Ok(())
     );
     assert_eq!(
         allows(Role::Operator, &Method::POST, "/api/v1/pipelines/a/trigger"),

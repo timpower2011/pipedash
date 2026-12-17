@@ -24,6 +24,7 @@ use super::protocol::{
     ClientFrame,
     Identity,
     AUTH_FAILED_MESSAGE,
+    PROXIED_SOCKET_REFUSED,
     TOO_MANY_REQUESTS,
 };
 use crate::state::AppState;
@@ -100,11 +101,14 @@ impl Connection {
                 self.reject("AUTH_FAILED", AUTH_FAILED_MESSAGE).await;
                 return false;
             }
-            Some(Identity::Anonymous) => None,
-            Some(Identity::Proxied { email, role }) => {
-                tracing::debug!(%email, role = role.as_str(), "WebSocket request from a proxied user");
-                None
+            Some(Identity::Proxied) => {
+                let _ = self
+                    .out
+                    .send(response_frame(id, 403, PROXIED_SOCKET_REFUSED.as_bytes()))
+                    .await;
+                return true;
             }
+            Some(Identity::Anonymous) => None,
             Some(Identity::Operator(token)) | Some(Identity::Device { token, .. }) => {
                 Some(token.clone())
             }

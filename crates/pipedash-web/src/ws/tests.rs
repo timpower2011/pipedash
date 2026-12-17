@@ -26,7 +26,10 @@ use tokio::net::{
 use super::connection::MAX_ADMITTED;
 use super::event_bus::WebSocketEventBus;
 use super::*;
-use crate::rbac::resolve::CurrentUser;
+use crate::rbac::resolve::{
+    CurrentUser,
+    RbacConfig,
+};
 use crate::rbac::rules::Role;
 use crate::test_support::hosted;
 
@@ -281,6 +284,105 @@ async fn an_upgrade_without_a_resolved_user_still_waits_for_a_token() {
         next_message(&mut stream).await["payload"]["code"],
         "AUTH_FAILED"
     );
+}
+
+async fn refused_request(stream: &mut TcpStream, id: u64) {
+    send_json(
+        stream,
+        json!({ "type": "request", "id": id, "method": "POST", "path": "/providers/draft", "body": "{}" }),
+    )
+    .await;
+    let response = next_message(stream).await;
+    assert_eq!(response["type"], "response");
+    assert_eq!(response["id"], id);
+    assert_eq!(response["status"], 403);
+    let body: Value = serde_json::from_str(response["body"].as_str().unwrap()).unwrap();
+    assert_eq!(body["code"], "ROLE_FORBIDDEN");
+}
+
+#[tokio::test]
+async fn a_proxied_socket_refuses_request_frames_with_and_without_an_api_token() {
+    let open = AppState::setup_mode(
+        Arc::new(WebSocketEventBus::new()),
+        crate::test_support::registry(),
+    );
+    for state in [token_state(), open] {
+        let addr = serve(proxied_router(state)).await;
+        let mut stream = upgrade(addr, "/ws").await;
+        assert_eq!(next_message(&mut stream).await["type"], "auth-ok");
+
+        refused_request(&mut stream, 7).await;
+    }
+}
+
+#[tokio::test]
+async fn a_proxied_socket_refuses_claim_frames() {
+    let addr = serve(proxied_router(token_state())).await;
+    let mut stream = upgrade(addr, "/ws").await;
+    assert_eq!(next_message(&mut stream).await["type"], "auth-ok");
+
+    let refused = claim(&mut stream, "123456").await;
+
+    assert_eq!(refused["type"], "auth-error");
+    assert_eq!(refused["payload"]["code"], "ROLE_FORBIDDEN");
+    assert_closed(&mut stream).await;
+}
+
+#[tokio::test]
+async fn a_stale_token_on_a_proxied_socket_keeps_it_proxied() {
+    let addr = serve(proxied_router(token_state())).await;
+    let mut stream = upgrade(addr, "/ws").await;
+    assert_eq!(next_message(&mut stream).await["type"], "auth-ok");
+
+    send_json(&mut stream, json!({ "type": "auth", "token": "stale" })).await;
+
+    assert_eq!(next_message(&mut stream).await["type"], "auth-ok");
+    refused_request(&mut stream, 1).await;
+}
+
+async fn upgrade_with(addr: std::net::SocketAddr, headers: &str) -> TcpStream {
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    let handshake = format!(
+        "GET /api/v1/ws HTTP/1.1\r\nHost: {addr}\r\n{headers}Upgrade: websocket\r\n\
+         Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\
+         Sec-WebSocket-Version: 13\r\n\r\n"
+    );
+    stream.write_all(handshake.as_bytes()).await.unwrap();
+    let mut response = Vec::new();
+    while !response.ends_with(b"\r\n\r\n") {
+        response.push(stream.read_u8().await.unwrap());
+    }
+    assert!(response.starts_with(b"HTTP/1.1 101"));
+    stream
+}
+
+#[tokio::test]
+async fn the_real_layers_treat_only_a_correct_secret_as_proxied() {
+    let host = crate::test_support::server("ws-real-layers").await;
+    let rbac = RbacConfig::parse("proxy-secret", None, "").unwrap();
+    let state = host.state.clone().with_rbac(rbac);
+    state.set_api_token("vault-password");
+    let addr = serve(crate::host_router(state)).await;
+
+    let mut proxied = upgrade_with(
+        addr,
+        "X-Pipedash-Proxy-Secret: proxy-secret\r\nX-Forwarded-Email: Ana@x.vn\r\n",
+    )
+    .await;
+    assert_eq!(next_message(&mut proxied).await["type"], "auth-ok");
+    refused_request(&mut proxied, 3).await;
+
+    let mut wrong = upgrade_with(
+        addr,
+        "X-Pipedash-Proxy-Secret: nope\r\nX-Forwarded-Email: Ana@x.vn\r\n",
+    )
+    .await;
+    send_json(&mut wrong, json!({ "type": "auth", "token": "stale" })).await;
+    assert_eq!(
+        next_message(&mut wrong).await["payload"]["code"],
+        "AUTH_FAILED"
+    );
+    assert_closed(&mut wrong).await;
 }
 
 #[tokio::test]
