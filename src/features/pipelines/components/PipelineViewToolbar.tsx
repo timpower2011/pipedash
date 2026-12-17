@@ -20,7 +20,7 @@ interface PipelineViewToolbarProps {
 }
 
 function viewOptions(
-  { view, page, kind, showHidden, terminology, collapsibleIds, setAll, setFilter }: PipelineViewPageModel,
+  { view, page, kind, showHidden, terminology, collapsibleIds, setAll, setFilter, sortable }: PipelineViewPageModel,
   onDisplayChange: (display: ViewDisplay) => void,
   pending?: boolean
 ): ViewOptionsProps | null {
@@ -38,6 +38,7 @@ function viewOptions(
       : undefined
   const options: ViewOptionsProps = {
     view,
+    editable: sortable,
     groupTitle: terminology?.group_title ?? '',
     onChange: onDisplayChange,
     onExpandAll: collapsibleIds.length > 0 ? (open: boolean) => setAll(collapsibleIds, open) : undefined,

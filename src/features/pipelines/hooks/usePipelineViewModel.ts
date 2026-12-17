@@ -16,6 +16,7 @@ import type {
   ViewKind,
   ViewPipeline,
 } from '../../../types/views'
+import { useCurrentUser } from '../../auth/queries/useCurrentUser'
 import {
   buildPhoneRows,
   buildPipelineRows,
@@ -93,6 +94,7 @@ export function usePipelineViewModel({
 }: PipelineViewModelInput): PipelineViewPageModel {
   const { isMobile } = useIsMobile()
   const mobileShell = useMobileShell()
+  const { can } = useCurrentUser()
   const { group: groupParam } = useParams()
   const group = mobileShell ? (groupParam ?? null) : null
   const pushed = group !== null
@@ -233,7 +235,7 @@ export function usePipelineViewModel({
     startSelection,
     finishSelection,
     selectRowKeys,
-    sortable: view?.capabilities.edit_display ?? false,
+    sortable: can.configure && (view?.capabilities.edit_display ?? false),
     sortStatus: {
       columnId: (display && SORT_ACCESSORS[display.sort]) ?? 'manual',
       direction: display?.direction ?? 'asc',

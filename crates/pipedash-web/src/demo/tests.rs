@@ -34,6 +34,7 @@ fn blocks_configuration_and_pipeline_actions() {
         (Method::GET, "/api/v1/push/subscriptions".to_string()),
         (Method::DELETE, "/api/v1/devices/abc".to_string()),
         (Method::PUT, "/api/v1/push/relay".to_string()),
+        (Method::POST, "/api/v1/notifications/center".to_string()),
     ];
 
     for (method, path) in blocked {

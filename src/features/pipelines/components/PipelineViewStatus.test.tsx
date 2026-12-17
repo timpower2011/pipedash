@@ -10,6 +10,7 @@ import {
   viewPipelineFixture,
 } from '../../../testing/fixtures'
 import { sectionPresentationFixture } from '../../../testing/presentation'
+import type { CurrentUser, Role } from '../../../types/auth'
 
 GlobalRegistrator.register({ width: 1400, height: 900 })
 Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 900 })
@@ -142,4 +143,44 @@ test('a first load that fails blocks with the error and Retry', async () => {
   await view().findByText("Couldn't load pipelines")
   assert.equal(view().queryByText('Nightly build'), null)
   assert.ok(view().getByRole('button', { name: 'Retry' }))
+})
+
+const restricted = (role: Role): CurrentUser => ({
+  email: 'ana@example.com',
+  role,
+  can: { operate: role !== 'viewer', configure: false, manage_users: false },
+})
+
+async function displayChoicesShown(user: CurrentUser | null): Promise<boolean> {
+  client.setQueryData(queryKeys.currentUser(), user)
+  mount()
+  await view().findByText('Nightly build')
+  const options = view().queryByRole('button', { name: 'View options' })
+
+  if (options) {
+    await userEvent.setup({ document, delay: null }).click(options)
+  }
+
+  return view().queryByText('Sort by') !== null || view().queryByText('Layout') !== null
+}
+
+for (const role of ['viewer', 'operator'] as const) {
+  test(`the ${role} role cannot change the shared view display`, async () => {
+    assert.equal(await displayChoicesShown(restricted(role)), false)
+  })
+}
+
+test('without roles the view display choices stay', async () => {
+  assert.equal(await displayChoicesShown(null), true)
+})
+
+test('an admin keeps the view display choices', async () => {
+  assert.equal(
+    await displayChoicesShown({
+      email: 'root@example.com',
+      role: 'admin',
+      can: { operate: true, configure: true, manage_users: true },
+    }),
+    true
+  )
 })

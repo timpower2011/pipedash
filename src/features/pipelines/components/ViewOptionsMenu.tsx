@@ -7,6 +7,7 @@ import { typedKeys } from '../../../utils/typedKeys'
 
 export interface ViewOptionsProps {
   view: PipelineView
+  editable: boolean
   groupTitle: string
   onChange: (display: ViewDisplay) => void
   onExpandAll?: ((open: boolean) => void) | undefined
@@ -19,8 +20,8 @@ interface Option<K extends keyof ViewDisplay> {
   label: string
 }
 
-export const hasViewOptions = ({ view, onExpandAll, hidden }: ViewOptionsProps): boolean =>
-  view.capabilities.edit_display || Boolean(hidden) || Boolean(onExpandAll)
+export const hasViewOptions = ({ editable, onExpandAll, hidden }: ViewOptionsProps): boolean =>
+  editable || Boolean(hidden) || Boolean(onExpandAll)
 
 type DisplayKey = 'sort' | 'direction' | 'sections' | 'layout'
 
@@ -73,6 +74,7 @@ function optionItems({
 
 export function ViewOptionsItems({
   view,
+  editable,
   groupTitle,
   onChange,
   onExpandAll,
@@ -120,7 +122,7 @@ export function ViewOptionsItems({
       : [{ key: 'sections' as const, label: 'Group by', options: sections }]),
     ...(mobileShell ? [] : [{ key: 'layout' as const, label: 'Layout', options: layouts }]),
   ]
-  const displayGroups = view.capabilities.edit_display ? views : []
+  const displayGroups = editable ? views : []
   const expandAll = mobileShell ? undefined : onExpandAll
 
   return (

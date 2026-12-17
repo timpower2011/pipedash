@@ -120,6 +120,17 @@ fn minimum_role_per_route() {
         (Method::GET, "/api/v1/me", Role::Viewer),
         (Method::GET, "/api/v1/ws", Role::Viewer),
         (Method::POST, "/api/v1/devices/pairing", Role::Admin),
+        (Method::POST, "/api/v1/notifications/center", Role::Viewer),
+        (Method::POST, "/api/v1/notifications/center/", Role::Viewer),
+        (Method::POST, "/api/v1/notifications/center/x", Role::Admin),
+        (Method::POST, "/api/v1/notifications/centerx", Role::Admin),
+        (Method::POST, "/api/v1/notifications/center//", Role::Admin),
+        (
+            Method::POST,
+            "/api/v1/notifications/center/%2e%2e/x",
+            Role::Admin,
+        ),
+        (Method::PUT, "/api/v1/notifications/center", Role::Admin),
     ];
 
     for (method, path, role) in cases {
@@ -155,6 +166,20 @@ fn a_refusal_names_the_needed_role() {
         allows(Role::Operator, &Method::POST, "/api/v1/pipelines/a/trigger"),
         Ok(())
     );
+    for role in [Role::Viewer, Role::Operator, Role::Admin] {
+        assert_eq!(
+            allows(role, &Method::POST, "/api/v1/notifications/center"),
+            Ok(())
+        );
+    }
+    for role in [Role::Viewer, Role::Operator] {
+        for path in [
+            "/api/v1/notifications/center/x",
+            "/api/v1/notifications/centerx",
+        ] {
+            assert_eq!(allows(role, &Method::POST, path), Err(Role::Admin));
+        }
+    }
 }
 
 #[test]
