@@ -305,6 +305,27 @@ async fn roles_on_without_an_api_token_still_needs_the_proxy() {
 }
 
 #[tokio::test]
+async fn an_empty_api_token_never_matches_an_empty_bearer() {
+    let host = crate::test_support::server("routes-empty-token").await;
+    let config = RbacConfig::parse(PROXY_SECRET, None, BOSS).unwrap();
+    let state = host.state.clone().with_rbac(config);
+    state.set_api_token("");
+    let app = crate::app(state, None);
+    let empty = vec![("authorization", "Bearer ".to_string())];
+
+    for (method, uri) in [
+        (Method::GET, "/api/v1/pipelines/cached"),
+        (Method::POST, "/api/v1/providers/draft"),
+    ] {
+        assert_eq!(
+            call(&app, method, uri, &empty).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{uri}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn an_auth_skipped_admin_route_still_checks_the_role() {
     let host = crate::test_support::server("routes-setup-role").await;
     let core = host.state.core().await.unwrap();

@@ -408,6 +408,24 @@ async fn roles_on_without_an_api_token_never_opens_an_anonymous_socket() {
 }
 
 #[tokio::test]
+async fn an_empty_api_token_never_authenticates_an_empty_auth_frame() {
+    let host = crate::test_support::server("ws-empty-token").await;
+    let rbac = RbacConfig::parse("proxy-secret", None, "").unwrap();
+    let state = host.state.clone().with_rbac(rbac);
+    state.set_api_token("");
+    let addr = serve(crate::host_router(state)).await;
+
+    let mut plain = upgrade_with(addr, "").await;
+    send_json(&mut plain, json!({ "type": "auth", "token": "" })).await;
+
+    assert_eq!(
+        next_message(&mut plain).await["payload"]["code"],
+        "AUTH_FAILED"
+    );
+    assert_closed(&mut plain).await;
+}
+
+#[tokio::test]
 async fn the_operator_token_authenticates_and_requests_carry_it() {
     let state = AppState::setup_mode(
         Arc::new(WebSocketEventBus::new()),

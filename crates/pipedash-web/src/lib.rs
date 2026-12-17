@@ -56,7 +56,7 @@ pub fn env_flag(value: &str) -> bool {
 }
 
 fn token_matches(provided: &str, expected: &str) -> bool {
-    provided.as_bytes().ct_eq(expected.as_bytes()).into()
+    !expected.is_empty() && bool::from(provided.as_bytes().ct_eq(expected.as_bytes()))
 }
 
 fn bearer_token(auth_header: Option<&str>) -> Option<&str> {

@@ -142,10 +142,18 @@ impl RbacConfig {
 pub fn api_token(
     rbac: Option<&RbacConfig>, value: Result<String, VarError>,
 ) -> anyhow::Result<Option<String>> {
-    match rbac {
-        Some(_) => present(value, "PIPEDASH_VAULT_PASSWORD"),
-        None => Ok(value.ok()),
+    if rbac.is_none() {
+        return Ok(value.ok());
     }
+    let token = present(value, "PIPEDASH_VAULT_PASSWORD")?;
+    if token
+        .as_deref()
+        .is_some_and(|token| token.trim().is_empty())
+    {
+        anyhow::bail!("PIPEDASH_VAULT_PASSWORD is empty, which is not allowed when roles are on");
+    }
+
+    Ok(token)
 }
 
 async fn stored_role(state: &AppState, email: &str) -> Result<Role, String> {

@@ -653,6 +653,10 @@ fn a_non_unicode_vault_password_stops_startup_only_with_roles_on() {
 
     assert!(api_token(roles.as_ref(), not_unicode()).is_err());
     assert_eq!(api_token(None, not_unicode()).unwrap(), None);
+    for blank in ["", "  \t\n"] {
+        assert!(api_token(roles.as_ref(), set(blank)).is_err(), "{blank:?}");
+        assert_eq!(api_token(None, set(blank)).unwrap().as_deref(), Some(blank));
+    }
     for rbac in [roles.as_ref(), None] {
         assert_eq!(api_token(rbac, set("pw")).unwrap().as_deref(), Some("pw"));
         assert_eq!(api_token(rbac, unset()).unwrap(), None);
