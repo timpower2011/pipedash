@@ -4,6 +4,7 @@ pub mod error;
 pub mod pairing;
 mod pairing_codes;
 pub mod push;
+pub mod rbac;
 mod routes;
 pub mod state;
 #[cfg(feature = "embedded-frontend")]

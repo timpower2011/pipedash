@@ -15,6 +15,7 @@ use crate::error::{
     ApiError,
     AppError,
 };
+use crate::rbac::rules;
 use crate::state::CurrentDevice;
 
 pub fn enabled() -> bool {
@@ -26,25 +27,11 @@ pub fn is_blocked(method: &Method, path: &str) -> bool {
         return false;
     };
 
-    if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
-        return route.starts_with("storage/")
-            || route == "providers/export"
-            || (route.starts_with("push/") && route != "push/relay");
+    if rules::is_read(method) {
+        return rules::read_blocked(route);
     }
 
-    !(*method == Method::POST && allows_post(route))
-}
-
-fn allows_post(route: &str) -> bool {
-    route == "vault/unlock"
-        || route == "refresh/all"
-        || route == "metrics/dashboard"
-        || route == "devices/pairing"
-        || (route.starts_with("providers/") && route.ends_with("/refresh"))
-        || (route.starts_with("pipelines/")
-            && (route.ends_with("/search")
-                || route.ends_with("/download-ticket")
-                || route.ends_with("/runs/query")))
+    !(*method == Method::POST && rules::post_allowed(route))
 }
 
 pub fn device_name(platform: &str) -> String {
