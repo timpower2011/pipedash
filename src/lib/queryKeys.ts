@@ -109,6 +109,8 @@ export const queryKeys = {
 
   currentUser: () => ['currentUser'] as const,
 
+  users: () => ['users'] as const,
+
   vault: {
     all: ['vault'] as const,
     passwordStatus: () => [...queryKeys.vault.all, 'passwordStatus'] as const,

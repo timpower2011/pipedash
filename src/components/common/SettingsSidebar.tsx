@@ -8,6 +8,7 @@ import {
   IconInfoCircle,
   IconPlug,
   IconSettings,
+  IconUsers,
 } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -17,6 +18,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'notifications', label: 'Notifications', icon: <IconBell size={16} aria-hidden /> },
   { id: 'providers', label: 'Providers', icon: <IconPlug size={16} aria-hidden /> },
   { id: 'devices', label: 'Devices', icon: <IconDevices size={16} aria-hidden /> },
+  { id: 'users', label: 'Users and roles', icon: <IconUsers size={16} aria-hidden /> },
   { id: 'metrics', label: 'Metrics', icon: <IconChartBar size={16} aria-hidden /> },
   { id: 'cache', label: 'Cache', icon: <IconDatabase size={16} aria-hidden /> },
   { id: 'storage', label: 'Storage', icon: <IconFolder size={16} aria-hidden /> },

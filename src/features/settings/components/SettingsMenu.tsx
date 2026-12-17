@@ -8,7 +8,7 @@ import { lockMeansSomething } from '../../../utils/appLock'
 import { useSettingsSections } from '../hooks/useSettingsSections'
 
 const GROUPS: SettingsSection[][] = [
-  ['general', 'notifications', 'providers', 'devices'],
+  ['general', 'notifications', 'providers', 'devices', 'users'],
   ['metrics', 'cache', 'storage'],
   ['about'],
 ]

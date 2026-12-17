@@ -1,4 +1,3 @@
-import { FULL_ACCESS } from '../../types/auth'
 import type { UsersService } from '../types'
 
 const unsupported = async (): Promise<never> => {
@@ -6,7 +5,7 @@ const unsupported = async (): Promise<never> => {
 }
 
 export const usersTauriService: UsersService = {
-  getCurrentUser: async () => ({ email: '', role: 'admin', can: FULL_ACCESS }),
+  getCurrentUser: async () => null,
   listUsers: unsupported,
   addUser: unsupported,
   setUserRole: unsupported,

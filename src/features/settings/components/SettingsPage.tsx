@@ -15,6 +15,7 @@ import { DevicesSection } from './DevicesSection'
 import { GeneralSection } from './GeneralSection'
 import { SettingsMobileTabs } from './SettingsMobileTabs'
 import { StorageSection } from './StorageSection'
+import { UsersSection } from './UsersSection'
 
 interface SettingsPageProps {
   activeSection: SettingsSection
@@ -31,6 +32,8 @@ function sectionContent(section: SettingsSection, onRefresh?: () => Promise<void
       return <ProvidersSection />
     case 'devices':
       return <DevicesSection />
+    case 'users':
+      return <UsersSection />
     case 'metrics':
       return <MetricsSection />
     case 'cache':
