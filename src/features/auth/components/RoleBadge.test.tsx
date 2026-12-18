@@ -19,13 +19,13 @@ const user = (role: CurrentUser['role']): CurrentUser => ({
   can: { operate: role !== 'viewer', configure: role === 'admin', manage_users: role === 'admin' },
 })
 
-function mount(current: CurrentUser | null) {
+function mount(current: CurrentUser | null, compact = false) {
   const client = new QueryClient()
   client.setQueryData(queryKeys.currentUser(), current)
   render(
     <MantineProvider env="test">
       <QueryClientProvider client={client}>
-        <RoleBadge />
+        <RoleBadge compact={compact} />
       </QueryClientProvider>
     </MantineProvider>
   )
@@ -48,10 +48,23 @@ test('an operator sees an Operator badge', () => {
   assert.ok(within(document.body).getByText('Operator'))
 })
 
-for (const current of [null, user('admin')]) {
-  test(`no badge when the user is ${current?.role ?? 'not proxied'}`, () => {
-    mount(current)
+test('an admin sees their email and an Admin badge', () => {
+  mount(user('admin'))
 
-    assert.equal(within(document.body).queryByText(/Read-only|Operator|Admin/), null)
-  })
-}
+  assert.ok(within(document.body).getByText('Admin'))
+  assert.ok(within(document.body).getByText('ana@example.com'))
+})
+
+test('the compact rail names the user and role without the inline text', () => {
+  mount(user('admin'), true)
+
+  assert.ok(within(document.body).getByLabelText('ana@example.com · Admin'))
+  assert.equal(within(document.body).queryByText('ana@example.com'), null)
+})
+
+test('no chip when the request is not proxied', () => {
+  mount(null)
+
+  assert.equal(within(document.body).queryByText(/Read-only|Operator|Admin/), null)
+  assert.equal(within(document.body).queryByText('ana@example.com'), null)
+})
