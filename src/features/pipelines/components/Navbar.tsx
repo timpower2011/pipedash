@@ -147,7 +147,7 @@ export const Navbar = ({ compact = false }: NavbarProps): ReactNode => {
 
       <Divider />
       <Box p={compact ? 'sm' : 'md'} pb={`calc(var(--mantine-spacing-${compact ? 'sm' : 'md'}) + var(--safe-bottom))`}>
-        <RoleBadge />
+        <RoleBadge compact={compact} />
         {can.configure && compact && <AddProviderRailButton onClick={openAddProviderModal} />}
         {can.configure && !compact && <AddProviderButton onClick={openAddProviderModal} />}
       </Box>
