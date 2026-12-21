@@ -17,6 +17,7 @@ use pipedash_core::domain::{
     CreateViewInput,
     LegacyImportResult,
     LegacyMarks,
+    LiveBoard,
     PinKind,
     PinnedItem,
     PipelineMenuSnapshot,
@@ -76,6 +77,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_views).post(create_view))
         .route("/page", get(page))
+        .route("/live", get(live))
         .route("/order", put(reorder_views))
         .route("/hidden", put(set_hidden))
         .route("/pins", get(list_pins).put(set_pin))
@@ -112,6 +114,18 @@ async fn page(
 ) -> ApiResult<Json<PipelineViewPage>> {
     Ok(Json(
         state.pipeline_view_service().await?.page(query).await?,
+    ))
+}
+
+async fn live(
+    State(state): State<AppState>, Query(query): Query<PipelineViewQuery>,
+) -> ApiResult<Json<LiveBoard>> {
+    Ok(Json(
+        state
+            .pipeline_view_service()
+            .await?
+            .live_board(query)
+            .await?,
     ))
 }
 
