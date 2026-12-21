@@ -119,6 +119,8 @@ pub use pipeline_view::{
     CreateViewInput,
     LegacyImportResult,
     LegacyMarks,
+    LiveBoard,
+    LiveCounts,
     MembershipSource,
     PinKind,
     PinnedBlock,

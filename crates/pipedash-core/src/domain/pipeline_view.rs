@@ -270,6 +270,23 @@ pub struct PinnedBlock {
     pub pipelines: Vec<ViewPipeline>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveCounts {
+    pub running: usize,
+    pub queued: usize,
+    pub success: usize,
+    pub failed: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveBoard {
+    pub counts: LiveCounts,
+    pub rows: Vec<ViewPipeline>,
+    pub total: usize,
+    pub facets: ViewFacets,
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ViewFacets {
     pub organizations: Vec<String>,

@@ -1,0 +1,238 @@
+use std::collections::HashSet;
+
+use chrono::{
+    DateTime,
+    Duration,
+    Utc,
+};
+
+use super::super::Snapshot;
+use super::build_live_board;
+use crate::application::test_support::pipeline;
+use crate::application::test_support::plugins::registry;
+use crate::domain::{
+    DateRange,
+    LiveBoard,
+    LiveCounts,
+    Pipeline,
+    PipelineStatus,
+    PipelineViewQuery,
+    ProviderSummary,
+};
+
+fn provider(id: i64, name: &str) -> ProviderSummary {
+    serde_json::from_value(serde_json::json!({
+        "id": id, "name": name, "provider_type": "stub", "icon": null,
+        "pipeline_count": 0, "last_updated": null, "refresh_interval": 30,
+        "configured_repositories": [], "last_fetch_status": "success",
+        "last_fetch_error": null, "last_fetch_at": null, "version": 1
+    }))
+    .unwrap()
+}
+
+fn now() -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339("2026-12-21T12:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc)
+}
+
+fn ran(name: &str, status: PipelineStatus, ago: Option<Duration>) -> Pipeline {
+    Pipeline {
+        last_run: ago.map(|d| now() - d),
+        ..pipeline(1, name, status)
+    }
+}
+
+fn board_with(pipelines: Vec<Pipeline>, hidden: &[&str], q: PipelineViewQuery) -> LiveBoard {
+    let s = Snapshot {
+        pipelines,
+        providers: vec![provider(1, "Stub One"), provider(2, "Stub Two")],
+        views: Vec::new(),
+        hidden: hidden
+            .iter()
+            .map(|id| id.to_string())
+            .collect::<HashSet<_>>(),
+        pins: Vec::new(),
+        registry: registry(),
+    };
+    build_live_board(&s, &q, now())
+}
+
+fn board(pipelines: Vec<Pipeline>) -> LiveBoard {
+    board_with(pipelines, &[], PipelineViewQuery::default())
+}
+
+fn ids(b: &LiveBoard) -> Vec<&str> {
+    b.rows.iter().map(|r| r.pipeline.name.as_str()).collect()
+}
+
+fn four() -> Vec<Pipeline> {
+    let hour = Some(Duration::hours(1));
+    vec![
+        ran("run", PipelineStatus::Running, hour),
+        ran("queue", PipelineStatus::Pending, hour),
+        ran("ok", PipelineStatus::Success, hour),
+        ran("bad", PipelineStatus::Failed, hour),
+    ]
+}
+
+fn ones() -> LiveCounts {
+    LiveCounts {
+        running: 1,
+        queued: 1,
+        success: 1,
+        failed: 1,
+    }
+}
+
+#[test]
+fn counts_map_statuses_to_tiles() {
+    let mut pipelines = four();
+    pipelines.push(ran(
+        "meh",
+        PipelineStatus::Degraded,
+        Some(Duration::hours(1)),
+    ));
+    let b = board(pipelines);
+    assert_eq!(b.counts, ones());
+    assert_eq!(b.rows.len(), 5);
+}
+
+#[test]
+fn active_rows_ignore_the_window() {
+    let b = board(vec![ran(
+        "old",
+        PipelineStatus::Running,
+        Some(Duration::days(30)),
+    )]);
+    assert_eq!(ids(&b), vec!["old"]);
+    assert_eq!(b.counts.running, 1);
+}
+
+#[test]
+fn finished_without_last_run_never_shows() {
+    let b = board(vec![ran("never", PipelineStatus::Success, None)]);
+    assert!(b.rows.is_empty());
+    assert_eq!(b.counts.success, 0);
+}
+
+#[test]
+fn finished_rows_outside_window_are_dropped() {
+    let two_days = || vec![ran("ok", PipelineStatus::Success, Some(Duration::days(2)))];
+    let day = PipelineViewQuery {
+        date_range: Some(DateRange::Day),
+        ..Default::default()
+    };
+    let week = PipelineViewQuery {
+        date_range: Some(DateRange::Week),
+        ..Default::default()
+    };
+    assert!(board_with(two_days(), &[], day).rows.is_empty());
+    assert_eq!(ids(&board_with(two_days(), &[], week)), vec!["ok"]);
+}
+
+#[test]
+fn rows_order_running_queued_then_newest() {
+    let b = board(vec![
+        ran("s", PipelineStatus::Success, Some(Duration::hours(3))),
+        ran("q", PipelineStatus::Pending, Some(Duration::hours(5))),
+        ran("f", PipelineStatus::Failed, Some(Duration::hours(1))),
+        ran("r", PipelineStatus::Running, Some(Duration::hours(9))),
+    ]);
+    assert_eq!(ids(&b), vec!["r", "q", "f", "s"]);
+}
+
+#[test]
+fn status_filter_narrows_rows_not_counts() {
+    let q = PipelineViewQuery {
+        statuses: vec![PipelineStatus::Running, PipelineStatus::Pending],
+        ..Default::default()
+    };
+    let b = board_with(four(), &[], q);
+    assert_eq!(ids(&b), vec!["run", "queue"]);
+    assert_eq!(b.counts, ones());
+}
+
+#[test]
+fn hidden_and_unknown_provider_are_excluded() {
+    let hour = Some(Duration::hours(1));
+    let unknown = Pipeline {
+        provider_id: 9,
+        ..ran("lost", PipelineStatus::Running, hour)
+    };
+    let hidden = ran("secret", PipelineStatus::Running, hour);
+    let hidden_id = hidden.id.clone();
+    let b = board_with(
+        vec![unknown, hidden],
+        &[hidden_id.as_str()],
+        PipelineViewQuery::default(),
+    );
+    assert!(b.rows.is_empty());
+    assert_eq!(b.counts, LiveCounts::default());
+}
+
+#[test]
+fn cap_never_cuts_active_rows() {
+    let hour = Some(Duration::hours(1));
+    let mut pipelines: Vec<Pipeline> = (0..210)
+        .map(|i| ran(&format!("r{i}"), PipelineStatus::Running, hour))
+        .collect();
+    pipelines.extend((0..5).map(|i| ran(&format!("s{i}"), PipelineStatus::Success, hour)));
+    let b = board(pipelines);
+    assert_eq!(b.rows.len(), 210);
+    assert_eq!(b.total, 215);
+    assert!(b
+        .rows
+        .iter()
+        .all(|r| r.pipeline.status == PipelineStatus::Running));
+}
+
+#[test]
+fn cap_limits_finished_rows_to_200_total() {
+    let hour = Some(Duration::hours(1));
+    let mut pipelines: Vec<Pipeline> = (0..3)
+        .map(|i| ran(&format!("r{i}"), PipelineStatus::Running, hour))
+        .collect();
+    pipelines.extend((0..300).map(|i| ran(&format!("s{i}"), PipelineStatus::Success, hour)));
+    let b = board(pipelines);
+    assert_eq!(b.rows.len(), 200);
+    assert_eq!(b.total, 303);
+}
+
+#[test]
+fn updated_at_is_newest_last_updated() {
+    let t1 = now() - Duration::hours(2);
+    let t2 = now() - Duration::minutes(5);
+    let a = Pipeline {
+        last_updated: t1,
+        ..ran("a", PipelineStatus::Success, Some(Duration::hours(1)))
+    };
+    let b = Pipeline {
+        last_updated: t2,
+        ..ran("b", PipelineStatus::Success, Some(Duration::hours(1)))
+    };
+    assert_eq!(board(vec![a, b]).updated_at, Some(t2));
+    assert_eq!(board(Vec::new()).updated_at, None);
+}
+
+#[test]
+fn filters_apply_to_counts() {
+    let hour = Some(Duration::hours(1));
+    let other = Pipeline {
+        id: "stub__2__other".to_string(),
+        provider_id: 2,
+        ..ran("other", PipelineStatus::Running, hour)
+    };
+    let q = PipelineViewQuery {
+        provider_id: Some(1),
+        ..Default::default()
+    };
+    let b = board_with(
+        vec![ran("mine", PipelineStatus::Running, hour), other],
+        &[],
+        q,
+    );
+    assert_eq!(ids(&b), vec!["mine"]);
+    assert_eq!(b.counts.running, 1);
+    assert_eq!(b.facets.provider_ids, vec![1, 2]);
+}
