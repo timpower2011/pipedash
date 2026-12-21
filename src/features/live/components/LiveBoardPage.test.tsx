@@ -13,6 +13,7 @@ const { MantineProvider } = await import('@mantine/core')
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query')
 const { MemoryRouter, Route, Routes, useLocation } = await import('react-router-dom')
 const { service } = await import('../../../services/service')
+const { fromOf } = await import('../../../components/layout/mobileChrome')
 const { LiveBoardPage } = await import('./LiveBoardPage')
 
 function row(name: string, status: ViewPipeline['status']): ViewPipeline {
@@ -30,13 +31,24 @@ function board(rows: ViewPipeline[], total = rows.length): LiveBoard {
 }
 
 function Location() {
-  return <output aria-label="Location">{useLocation().pathname}</output>
+  const location = useLocation()
+  const from = fromOf(location.state) ?? ''
+
+  return (
+    <>
+      <output aria-label="Location">{location.pathname}</output>
+      <output aria-label="From">{from}</output>
+    </>
+  )
 }
 
-function mount(context: TestContext, answer: LiveBoard): LiveBoardQuery[] {
+function mount(context: TestContext, answer: LiveBoard | Error): LiveBoardQuery[] {
   const queries: LiveBoardQuery[] = []
   context.mock.method(service, 'getLiveBoard', async (query: LiveBoardQuery) => {
     queries.push(query)
+    if (answer instanceof Error) {
+      throw answer
+    }
     return answer
   })
   render(
@@ -96,4 +108,30 @@ test('a tile click refetches with that status', async (context) => {
 
   await waitFor(() => assert.deepEqual(queries.at(-1)?.statuses, ['running']))
   assert.equal(queries[0]?.date_range, '24h')
+})
+
+test('back from an opened pipeline returns to the live board', async (context) => {
+  mount(context, board([row('deploy', 'running')]))
+  const body = within(document.body)
+
+  await waitFor(() => assert.ok(body.getByText('deploy')))
+  fireEvent.click(body.getByText('deploy'))
+
+  await waitFor(() => assert.equal(body.getByRole('status', { name: 'From' }).textContent, '/live'))
+})
+
+test('the pipeline name is a keyboard reachable link', async (context) => {
+  mount(context, board([row('deploy', 'running')]))
+  const body = within(document.body)
+
+  const link = await body.findByRole('link', { name: 'deploy' })
+  assert.equal(link.getAttribute('href'), '/pipelines/stub__1__deploy')
+})
+
+test('a failed read shows an error with a retry', async (context) => {
+  mount(context, new Error('boom'))
+  const body = within(document.body)
+
+  await waitFor(() => assert.ok(body.getByText("Couldn't load the live board")))
+  assert.ok(body.getByRole('button', { name: /Retry/ }))
 })

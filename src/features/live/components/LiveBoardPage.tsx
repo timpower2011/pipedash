@@ -1,7 +1,9 @@
 import { Center, Group, Loader, Stack, Text, Title } from '@mantine/core'
 import { type ReactNode, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { ErrorState } from '../../../components/common/ErrorState'
 import { FilterBar } from '../../../components/common/FilterBar'
+import { pushState } from '../../../components/layout/mobileChrome'
 import { useNow } from '../../../hooks/useNow'
 import type { PipelineStatus } from '../../../types/pipelines'
 import type { ProviderSummary } from '../../../types/providers'
@@ -13,6 +15,8 @@ import { LiveCountStrip } from './LiveCountStrip'
 
 export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): ReactNode {
   const navigate = useNavigate()
+  const location = useLocation()
+  const linkState = pushState(location.pathname, location.search, location.state)
   const now = useNow(30_000)
   const [statuses, setStatuses] = useState<PipelineStatus[]>([])
   const [search, setSearch] = useState('')
@@ -20,7 +24,7 @@ export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): 
   const [organization, setOrganization] = useState<string | null>(null)
   const [dateRange, setDateRange] = useState<string | null>('24h')
 
-  const { data, isLoading } = useLiveBoard({
+  const { data, isLoading, error, refetch, isFetching } = useLiveBoard({
     statuses,
     search: search || undefined,
     provider_id: provider === null ? undefined : Number(provider),
@@ -67,6 +71,14 @@ export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): 
           <Loader />
         </Center>
       )}
+      {error && !data && (
+        <ErrorState
+          title="Couldn't load the live board"
+          error={error}
+          onRetry={() => void refetch()}
+          retrying={isFetching}
+        />
+      )}
       {data && data.rows.length === 0 && (
         <Text c="dimmed" ta="center" p="xl">
           Nothing running or finished in this window
@@ -76,7 +88,8 @@ export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): 
         <LiveBoardList
           rows={data.rows}
           providers={providers}
-          onOpen={(row) => navigate(`/pipelines/${encodeURIComponent(row.id)}`)}
+          linkState={linkState}
+          onOpen={(to) => navigate(to, { state: linkState })}
         />
       )}
       {data && data.total > data.rows.length && (

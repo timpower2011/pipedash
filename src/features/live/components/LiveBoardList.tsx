@@ -1,5 +1,6 @@
-import { Group, Table, Text } from '@mantine/core'
+import { Anchor, Group, Table, Text } from '@mantine/core'
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { ProviderIcon } from '../../../components/atoms/ProviderIcon'
 import { PipelineStatusBadge } from '../../../components/common/PipelineStatusBadge'
 import { useNow } from '../../../hooks/useNow'
@@ -10,10 +11,11 @@ import { formatRelativeTime } from '../../../utils/formatRelativeTime'
 interface LiveBoardListProps {
   rows: ViewPipeline[]
   providers: ProviderSummary[]
-  onOpen: (pipeline: ViewPipeline) => void
+  linkState: unknown
+  onOpen: (to: string) => void
 }
 
-export function LiveBoardList({ rows, providers, onOpen }: LiveBoardListProps): ReactNode {
+export function LiveBoardList({ rows, providers, linkState, onOpen }: LiveBoardListProps): ReactNode {
   const now = useNow(30_000)
 
   return (
@@ -31,13 +33,23 @@ export function LiveBoardList({ rows, providers, onOpen }: LiveBoardListProps): 
       <Table.Tbody>
         {rows.map((row) => {
           const provider = providers.find((p) => p.id === row.provider_id)
+          const to = `/pipelines/${encodeURIComponent(row.id)}`
 
           return (
-            <Table.Tr key={row.id} style={{ cursor: 'pointer' }} onClick={() => onOpen(row)}>
+            <Table.Tr key={row.id} style={{ cursor: 'pointer' }} onClick={() => onOpen(to)}>
               <Table.Td>
-                <Text size="sm" fw={500} data-testid="live-row-name">
+                <Anchor
+                  component={Link}
+                  to={to}
+                  state={linkState}
+                  size="sm"
+                  fw={500}
+                  c="inherit"
+                  data-testid="live-row-name"
+                  onClick={(event) => event.stopPropagation()}
+                >
                   {row.name}
-                </Text>
+                </Anchor>
               </Table.Td>
               <Table.Td>
                 <Group gap="xs" wrap="nowrap">

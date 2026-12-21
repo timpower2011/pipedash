@@ -158,3 +158,17 @@ test('the tab title of a pipeline page says pipeline while the pipelines read is
   await act(async () => gate.resolve())
   await waitFor(() => assert.equal(document.title, 'Nightly build · Pipedash'))
 })
+
+test('the tab title of the live board says Live', async () => {
+  render(
+    <MantineProvider env="test">
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/live']}>
+          <AppContent />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </MantineProvider>
+  )
+
+  await waitFor(() => assert.equal(document.title, 'Live · Pipedash'))
+})
