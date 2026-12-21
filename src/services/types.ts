@@ -56,6 +56,8 @@ import type {
   CreateViewInput,
   LegacyImportResult,
   LegacyMarks,
+  LiveBoard,
+  LiveBoardQuery,
   PinKind,
   PinnedItem,
   PipelineNavigation,
@@ -189,6 +191,7 @@ export interface ViewsService {
   getDefaultTablePreferences(providerId: number, tableId: string): Promise<string>
   listPipelineViews(): Promise<PipelineView[]>
   getPipelineViewPage(query: PipelineViewQuery): Promise<PipelineViewPage>
+  getLiveBoard(query: LiveBoardQuery): Promise<LiveBoard>
   createPipelineView(input: CreateViewInput): Promise<PipelineView>
   updatePipelineView(id: ViewRef, patch: ViewPatch): Promise<PipelineView>
   deletePipelineView(id: ViewRef): Promise<void>
