@@ -43,8 +43,9 @@ test('fetches /pipeline-views/live with the status list joined', async (context)
 
   await waitFor(() => assert.deepEqual(result.current.data, board))
   assert.equal(urls.length, 1)
-  assert.ok(urls[0]?.includes('/pipeline-views/live?'), urls[0])
-  assert.ok(urls[0]?.includes('statuses=running%2Cpending'), urls[0])
+  const url = urls[0] ?? ''
+  assert.ok(url.includes('/pipeline-views/live?'), url)
+  assert.ok(url.includes('statuses=running%2Cpending'), url)
 })
 
 test('the live key sits under the view page prefix', () => {
