@@ -13,6 +13,12 @@ const UnifiedPipelinesView = lazy(() =>
   }))
 )
 
+const LiveBoardPage = lazy(() =>
+  import('./features/live/components/LiveBoardPage').then((m) => ({
+    default: m.LiveBoardPage,
+  }))
+)
+
 const PipelineDetailRoute = lazy(() =>
   import('./features/runs/routes/PipelineDetailRoute').then((m) => ({
     default: m.PipelineDetailRoute,
@@ -69,7 +75,7 @@ export function AppRoutes({
   onBack,
 }: AppRoutesProps): ReactNode {
   const mobileShell = useMobileShell()
-  const home = mobileShell ? '/browse' : '/pipelines'
+  const home = mobileShell ? '/browse' : '/live'
   const pipelinesPage = (
     <LazyRoute>
       <UnifiedPipelinesView
@@ -92,6 +98,14 @@ export function AppRoutes({
     <Routes>
       <Route path="/" element={<Navigate to={home} replace />} />
 
+      <Route
+        path="/live"
+        element={
+          <LazyRoute>
+            <LiveBoardPage providers={providers} />
+          </LazyRoute>
+        }
+      />
       <Route path="/pipelines" element={pipelinesPage} />
 
       <Route path="/pipelines/groups/:group" element={pipelinesPage} />

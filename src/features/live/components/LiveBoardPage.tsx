@@ -1,0 +1,89 @@
+import { Center, Group, Loader, Stack, Text, Title } from '@mantine/core'
+import { type ReactNode, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { FilterBar } from '../../../components/common/FilterBar'
+import { useNow } from '../../../hooks/useNow'
+import type { PipelineStatus } from '../../../types/pipelines'
+import type { ProviderSummary } from '../../../types/providers'
+import { isDateRange } from '../../../utils/dateRange'
+import { formatRelativeTime } from '../../../utils/formatRelativeTime'
+import { useLiveBoard } from '../queries/useLiveBoard'
+import { LiveBoardList } from './LiveBoardList'
+import { LiveCountStrip } from './LiveCountStrip'
+
+export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): ReactNode {
+  const navigate = useNavigate()
+  const now = useNow(30_000)
+  const [statuses, setStatuses] = useState<PipelineStatus[]>([])
+  const [search, setSearch] = useState('')
+  const [provider, setProvider] = useState<string | null>(null)
+  const [organization, setOrganization] = useState<string | null>(null)
+  const [dateRange, setDateRange] = useState<string | null>('24h')
+
+  const { data, isLoading } = useLiveBoard({
+    statuses,
+    search: search || undefined,
+    provider_id: provider === null ? undefined : Number(provider),
+    organization: organization ?? undefined,
+    date_range: isDateRange(dateRange) ? dateRange : undefined,
+    utc_offset_minutes: -new Date().getTimezoneOffset(),
+  })
+
+  const toggle = (status: PipelineStatus) =>
+    setStatuses((current) => (current.includes(status) ? current.filter((s) => s !== status) : [...current, status]))
+  const providerOptions = (data?.facets.provider_ids ?? []).map((id) => ({
+    value: String(id),
+    label: providers.find((p) => p.id === id)?.name ?? String(id),
+  }))
+
+  return (
+    <Stack p="md" gap="md">
+      <Group justify="space-between">
+        <Title order={3}>Live</Title>
+        {data?.updated_at && (
+          <Text size="sm" c="dimmed">
+            Updated {formatRelativeTime(data.updated_at, now)}
+          </Text>
+        )}
+      </Group>
+      <FilterBar
+        filters={{
+          search: { value: search, onChange: setSearch, placeholder: 'Search pipelines' },
+          provider: { value: provider, onChange: setProvider, options: providerOptions },
+          organization: { value: organization, onChange: setOrganization, options: data?.facets.organizations ?? [] },
+          dateRange: { value: dateRange, onChange: setDateRange },
+        }}
+        onClearAll={() => {
+          setSearch('')
+          setProvider(null)
+          setOrganization(null)
+          setDateRange('24h')
+          setStatuses([])
+        }}
+      />
+      {data && <LiveCountStrip counts={data.counts} selected={statuses} onToggle={toggle} />}
+      {isLoading && (
+        <Center p="xl">
+          <Loader />
+        </Center>
+      )}
+      {data && data.rows.length === 0 && (
+        <Text c="dimmed" ta="center" p="xl">
+          Nothing running or finished in this window
+        </Text>
+      )}
+      {data && data.rows.length > 0 && (
+        <LiveBoardList
+          rows={data.rows}
+          providers={providers}
+          onOpen={(row) => navigate(`/pipelines/${encodeURIComponent(row.id)}`)}
+        />
+      )}
+      {data && data.total > data.rows.length && (
+        <Text size="sm" c="dimmed" ta="center">
+          Showing {data.rows.length} of {data.total}
+        </Text>
+      )}
+    </Stack>
+  )
+}

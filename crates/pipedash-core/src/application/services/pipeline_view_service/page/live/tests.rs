@@ -236,3 +236,14 @@ fn filters_apply_to_counts() {
     assert_eq!(b.counts.running, 1);
     assert_eq!(b.facets.provider_ids, vec![1, 2]);
 }
+
+#[test]
+fn no_window_means_all_time() {
+    let b = board(vec![ran(
+        "ancient",
+        PipelineStatus::Success,
+        Some(Duration::days(400)),
+    )]);
+    assert_eq!(ids(&b), vec!["ancient"]);
+    assert_eq!(b.counts.success, 1);
+}

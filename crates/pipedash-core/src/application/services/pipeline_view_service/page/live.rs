@@ -11,7 +11,6 @@ use super::membership::Item;
 use super::sort::natural_cmp;
 use super::Snapshot;
 use crate::domain::{
-    DateRange,
     LiveBoard,
     LiveCounts,
     PipelineStatus,
@@ -29,9 +28,11 @@ fn rank(status: &PipelineStatus) -> u8 {
     }
 }
 
-fn in_window(item: &Item<'_>, cutoff: DateTime<Utc>) -> bool {
+fn in_window(item: &Item<'_>, cutoff: Option<DateTime<Utc>>) -> bool {
     let p = item.pipeline;
-    rank(&p.status) < 2 || p.last_run.is_some_and(|last| last >= cutoff)
+    rank(&p.status) < 2
+        || p.last_run
+            .is_some_and(|last| cutoff.is_none_or(|cutoff| last >= cutoff))
 }
 
 fn tally(counts: &mut LiveCounts, status: &PipelineStatus) {
@@ -74,8 +75,7 @@ pub(in crate::application::services::pipeline_view_service) fn build_live_board(
     );
     let cutoff = q
         .date_range
-        .unwrap_or(DateRange::Day)
-        .cutoff(q.utc_offset_minutes, now);
+        .map(|range| range.cutoff(q.utc_offset_minutes, now));
 
     let mut counts = LiveCounts::default();
     let mut rows: Vec<usize> = Vec::new();

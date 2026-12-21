@@ -10,6 +10,7 @@ import type { ProviderSummary } from '../../../types/providers'
 import type { PinKind, PipelineView } from '../../../types/views'
 import { RoleBadge } from '../../auth/components/RoleBadge'
 import { useCurrentUser } from '../../auth/queries/useCurrentUser'
+import { LiveNavEntry } from '../../live/components/LiveNavEntry'
 import { useNotifyItems } from '../../notifications/hooks/useNotifyItems'
 import { useConfirmRemoveProvider } from '../../providers/components/ProviderModals'
 import { useProviderCancelItems } from '../hooks/useCancelActiveRuns'
@@ -142,6 +143,7 @@ export const Navbar = ({ compact = false }: NavbarProps): ReactNode => {
 
   return (
     <Stack h="100%" gap={0}>
+      <LiveNavEntry compact={compact} />
       {content}
       {dialog}
 
