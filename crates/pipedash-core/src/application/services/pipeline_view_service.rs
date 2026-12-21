@@ -20,6 +20,7 @@ use super::provider_service::ProviderService;
 use crate::domain::{
     DomainError,
     DomainResult,
+    LiveBoard,
     PipelineMenuSnapshot,
     PipelineView,
     PipelineViewPage,
@@ -73,6 +74,12 @@ impl PipelineViewService {
         let mut snapshot = self.snapshot().await?;
         self.presenter.pipelines(&mut snapshot.pipelines).await?;
         page::build_page(&snapshot, &query, Utc::now())
+    }
+
+    pub async fn live_board(&self, query: PipelineViewQuery) -> DomainResult<LiveBoard> {
+        let mut snapshot = self.snapshot().await?;
+        self.presenter.pipelines(&mut snapshot.pipelines).await?;
+        Ok(page::live::build_live_board(&snapshot, &query, Utc::now()))
     }
 
     pub async fn menu_snapshot(&self) -> DomainResult<PipelineMenuSnapshot> {

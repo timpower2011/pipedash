@@ -5,6 +5,7 @@ use pipedash_core::domain::{
     CreateViewInput,
     LegacyImportResult,
     LegacyMarks,
+    LiveBoard,
     PinKind,
     PinnedItem,
     PipelineNavigation,
@@ -47,6 +48,13 @@ pub async fn get_pipeline_view_page(
     maybe_core: State<'_, MaybeCoreContext>, query: PipelineViewQuery,
 ) -> Result<PipelineViewPage, ErrorResponse> {
     Ok(view_service(&maybe_core).await?.page(query).await?)
+}
+
+#[tauri::command]
+pub async fn get_live_board(
+    maybe_core: State<'_, MaybeCoreContext>, query: PipelineViewQuery,
+) -> Result<LiveBoard, ErrorResponse> {
+    Ok(view_service(&maybe_core).await?.live_board(query).await?)
 }
 
 #[tauri::command]

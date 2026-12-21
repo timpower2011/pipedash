@@ -61,6 +61,9 @@ function resolvePageTitle(ctx: PageTitleContext): string {
   if (ctx.pathname === '/notifications') {
     return 'Notifications'
   }
+  if (ctx.pathname === '/live') {
+    return 'Live'
+  }
   return 'Page not found'
 }
 

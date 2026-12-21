@@ -112,6 +112,23 @@ export interface PipelineViewQuery {
   utc_offset_minutes: number
 }
 
+export type LiveBoardQuery = Omit<PipelineViewQuery, 'view' | 'show_hidden'>
+
+export interface LiveCounts {
+  running: number
+  queued: number
+  success: number
+  failed: number
+}
+
+export interface LiveBoard {
+  counts: LiveCounts
+  rows: ViewPipeline[]
+  total: number
+  facets: { organizations: string[]; provider_ids: number[] }
+  updated_at: string | null
+}
+
 export interface CreateViewInput {
   name: string
   rules?: ViewRules

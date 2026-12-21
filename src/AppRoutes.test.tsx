@@ -29,7 +29,7 @@ after(() => GlobalRegistrator.unregister())
 
 for (const [shell, entry, expected] of [
   ['mobile', '/', '/browse'],
-  ['desktop', '/', '/pipelines'],
+  ['desktop', '/', '/live'],
   ['mobile', '/providers', '/browse'],
   ['desktop', '/browse', '/pipelines'],
 ] as const) {

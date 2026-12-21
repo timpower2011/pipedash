@@ -52,6 +52,7 @@ use crate::domain::{
 
 mod context;
 mod filters;
+pub(super) mod live;
 mod membership;
 mod presentation;
 mod sections;

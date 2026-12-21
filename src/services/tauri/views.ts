@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 
 import type {
   LegacyImportResult,
+  LiveBoard,
   PinnedItem,
   PipelineNavigation,
   PipelineView,
@@ -25,6 +26,9 @@ export const viewsTauriService: ViewsService = {
   listPipelineViews: async () => invoke<PipelineView[]>('list_pipeline_views'),
 
   getPipelineViewPage: async (query) => invoke<PipelineViewPage>('get_pipeline_view_page', { query }),
+
+  getLiveBoard: async (query) =>
+    invoke<LiveBoard>('get_live_board', { query: { ...query, view: 'all', show_hidden: false } }),
 
   createPipelineView: async (input) => invoke<PipelineView>('create_pipeline_view', { input }),
 

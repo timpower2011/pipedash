@@ -1,5 +1,6 @@
 import type {
   LegacyImportResult,
+  LiveBoard,
   PinnedItem,
   PipelineNavigation,
   PipelineView,
@@ -10,6 +11,18 @@ import type {
 } from '../../types/views'
 import type { HttpClient } from '../http'
 import type { ViewsService } from '../types'
+
+function toParams(query: object): URLSearchParams {
+  const params = new URLSearchParams()
+
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined && value !== null) {
+      params.set(key, String(value))
+    }
+  }
+
+  return params
+}
 
 export function createViewsApi(client: HttpClient): ViewsService {
   return {
@@ -32,17 +45,9 @@ export function createViewsApi(client: HttpClient): ViewsService {
 
     listPipelineViews: async () => client.get<PipelineView[]>('/pipeline-views'),
 
-    getPipelineViewPage: async (query) => {
-      const params = new URLSearchParams()
+    getPipelineViewPage: async (query) => client.get<PipelineViewPage>(`/pipeline-views/page?${toParams(query)}`),
 
-      for (const [key, value] of Object.entries(query)) {
-        if (value !== undefined && value !== null) {
-          params.set(key, String(value))
-        }
-      }
-
-      return client.get<PipelineViewPage>(`/pipeline-views/page?${params}`)
-    },
+    getLiveBoard: async (query) => client.get<LiveBoard>(`/pipeline-views/live?${toParams(query)}`),
 
     createPipelineView: async (input) => client.post<PipelineView>('/pipeline-views', input),
 

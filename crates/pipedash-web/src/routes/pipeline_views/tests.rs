@@ -424,3 +424,30 @@ async fn pipeline_view_batch_membership_selection_options_and_navigation_over_ht
     assert_eq!(nav["views"][0]["id"], id.as_str());
     assert_eq!(nav["views"].as_array().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn live_board_returns_counts_and_rows() {
+    let h = harness("live").await;
+
+    let (status, board) = call(&h.app, Method::GET, "/pipeline-views/live", None).await;
+    assert_eq!(status, StatusCode::OK);
+    for key in ["counts", "rows", "total", "facets", "updated_at"] {
+        assert!(board.get(key).is_some(), "{key}");
+    }
+    assert_eq!(board["counts"]["running"], 0);
+}
+
+#[tokio::test]
+async fn live_board_accepts_a_status_list() {
+    let h = harness("live-statuses").await;
+
+    let (status, board) = call(
+        &h.app,
+        Method::GET,
+        "/pipeline-views/live?statuses=running,pending&date_range=7d",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(board["rows"], json!([]));
+}
