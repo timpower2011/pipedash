@@ -21,17 +21,13 @@ use crate::domain::{
 
 const MAX_ROWS: usize = 200;
 
-fn rank(status: &PipelineStatus) -> u8 {
-    match status {
-        PipelineStatus::Running => 0,
-        PipelineStatus::Pending => 1,
-        _ => 2,
-    }
+fn is_active(status: &PipelineStatus) -> bool {
+    matches!(status, PipelineStatus::Running | PipelineStatus::Pending)
 }
 
 fn in_window(item: &Item<'_>, cutoff: Option<DateTime<Utc>>) -> bool {
     let p = item.pipeline;
-    rank(&p.status) < 2
+    is_active(&p.status)
         || p.last_run
             .is_some_and(|last| cutoff.is_none_or(|cutoff| last >= cutoff))
 }
@@ -95,17 +91,26 @@ pub(in crate::application::services::pipeline_view_service) fn build_live_board(
 
     rows.sort_by(|a, b| {
         let (pa, pb) = (ctx.items[*a].pipeline, ctx.items[*b].pipeline);
-        rank(&pa.status)
-            .cmp(&rank(&pb.status))
+        pa.last_run
+            .is_some()
+            .cmp(&pb.last_run.is_some())
             .then_with(|| pb.last_run.cmp(&pa.last_run))
             .then_with(|| natural_cmp(&pa.name, &pb.name))
     });
     let total = rows.len();
     let active = rows
         .iter()
-        .filter(|i| rank(&ctx.items[**i].pipeline.status) < 2)
+        .filter(|i| is_active(&ctx.items[**i].pipeline.status))
         .count();
-    rows.truncate(active.max(MAX_ROWS));
+    let mut finished_left = MAX_ROWS.saturating_sub(active);
+    rows.retain(|i| {
+        if is_active(&ctx.items[*i].pipeline.status) {
+            return true;
+        }
+        let keep = finished_left > 0;
+        finished_left = finished_left.saturating_sub(1);
+        keep
+    });
 
     LiveBoard {
         counts,

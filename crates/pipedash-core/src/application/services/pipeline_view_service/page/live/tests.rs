@@ -132,14 +132,14 @@ fn finished_rows_outside_window_are_dropped() {
 }
 
 #[test]
-fn rows_order_running_queued_then_newest() {
+fn rows_order_by_latest_activity() {
     let b = board(vec![
         ran("s", PipelineStatus::Success, Some(Duration::hours(3))),
         ran("q", PipelineStatus::Pending, Some(Duration::hours(5))),
         ran("f", PipelineStatus::Failed, Some(Duration::hours(1))),
         ran("r", PipelineStatus::Running, Some(Duration::hours(9))),
     ]);
-    assert_eq!(ids(&b), vec!["r", "q", "f", "s"]);
+    assert_eq!(ids(&b), vec!["f", "s", "q", "r"]);
 }
 
 #[test]
@@ -149,7 +149,7 @@ fn status_filter_narrows_rows_not_counts() {
         ..Default::default()
     };
     let b = board_with(four(), &[], q);
-    assert_eq!(ids(&b), vec!["run", "queue"]);
+    assert_eq!(ids(&b), vec!["queue", "run"]);
     assert_eq!(b.counts, ones());
 }
 
@@ -263,4 +263,28 @@ fn all_time_shows_every_finished_run() {
     );
     assert_eq!(ids(&b), vec!["ancient"]);
     assert_eq!(b.counts.success, 1);
+}
+
+#[test]
+fn queued_without_a_run_yet_comes_first() {
+    let b = board(vec![
+        ran("s", PipelineStatus::Success, Some(Duration::minutes(1))),
+        ran("q", PipelineStatus::Pending, None),
+    ]);
+    assert_eq!(ids(&b), vec!["q", "s"]);
+}
+
+#[test]
+fn cap_keeps_an_old_active_row_in_activity_order() {
+    let mut pipelines = vec![ran("old", PipelineStatus::Running, Some(Duration::days(3)))];
+    pipelines.extend((0..300).map(|i| {
+        ran(
+            &format!("s{i}"),
+            PipelineStatus::Success,
+            Some(Duration::hours(1)),
+        )
+    }));
+    let b = board(pipelines);
+    assert_eq!(b.rows.len(), 200);
+    assert_eq!(ids(&b).last(), Some(&"old"));
 }

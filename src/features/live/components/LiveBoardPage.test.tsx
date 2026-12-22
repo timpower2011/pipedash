@@ -147,3 +147,15 @@ test('clearing the time range asks for all time', async (context) => {
   await waitFor(() => assert.equal(queries.at(-1)?.all_time, true))
   assert.equal(queries.at(-1)?.date_range, undefined)
 })
+
+test('the status filter and the tiles share one selection', async (context) => {
+  const queries = mount(context, board([row('deploy', 'running')]))
+  const body = within(document.body)
+
+  await waitFor(() => assert.ok(body.getByText('deploy')))
+  fireEvent.click(body.getByRole('combobox', { name: 'Status' }))
+  fireEvent.click(await body.findByRole('option', { name: 'Failed', hidden: true }))
+
+  await waitFor(() => assert.deepEqual(queries.at(-1)?.statuses, ['failed']))
+  assert.equal(body.getByRole('button', { name: /Failed/ }).getAttribute('aria-pressed'), 'true')
+})
