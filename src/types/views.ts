@@ -112,7 +112,7 @@ export interface PipelineViewQuery {
   utc_offset_minutes: number
 }
 
-export type LiveBoardQuery = Omit<PipelineViewQuery, 'view' | 'show_hidden'>
+export type LiveBoardQuery = Omit<PipelineViewQuery, 'view' | 'show_hidden'> & { all_time?: true | undefined }
 
 export interface LiveCounts {
   running: number

@@ -323,6 +323,8 @@ pub struct PipelineViewQuery {
     #[serde(default)]
     pub date_range: Option<DateRange>,
     #[serde(default)]
+    pub all_time: bool,
+    #[serde(default)]
     pub show_hidden: bool,
     #[serde(default)]
     pub utc_offset_minutes: i32,

@@ -228,6 +228,23 @@ async fn a_proxied_viewer_reads_without_a_bearer_token() {
 }
 
 #[tokio::test]
+async fn a_proxied_viewer_reads_the_live_board() {
+    let host = crate::test_support::server("routes-viewer-live").await;
+    let app = roles_on(&host.state);
+
+    let (status, body) = call(
+        &app,
+        Method::GET,
+        "/api/v1/pipeline-views/live",
+        &as_user("Ana@x.vn"),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["counts"].is_object(), "{body}");
+}
+
+#[tokio::test]
 async fn a_bad_proxy_secret_falls_back_to_the_bearer_token() {
     let host = crate::test_support::server("routes-bad-secret").await;
     let app = roles_on(&host.state);

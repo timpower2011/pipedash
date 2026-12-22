@@ -30,6 +30,7 @@ export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): 
     provider_id: provider === null ? undefined : Number(provider),
     organization: organization ?? undefined,
     date_range: isDateRange(dateRange) ? dateRange : undefined,
+    all_time: isDateRange(dateRange) ? undefined : true,
     utc_offset_minutes: -new Date().getTimezoneOffset(),
   })
 
