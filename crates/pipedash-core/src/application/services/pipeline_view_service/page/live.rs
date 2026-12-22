@@ -11,6 +11,7 @@ use super::membership::Item;
 use super::sort::natural_cmp;
 use super::Snapshot;
 use crate::domain::{
+    DateRange,
     LiveBoard,
     LiveCounts,
     PipelineStatus,
@@ -73,9 +74,11 @@ pub(in crate::application::services::pipeline_view_service) fn build_live_board(
         },
         now,
     );
-    let cutoff = q
-        .date_range
-        .map(|range| range.cutoff(q.utc_offset_minutes, now));
+    let cutoff = (!q.all_time).then(|| {
+        q.date_range
+            .unwrap_or(DateRange::Day)
+            .cutoff(q.utc_offset_minutes, now)
+    });
 
     let mut counts = LiveCounts::default();
     let mut rows: Vec<usize> = Vec::new();

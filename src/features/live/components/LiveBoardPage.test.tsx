@@ -135,3 +135,15 @@ test('a failed read shows an error with a retry', async (context) => {
   await waitFor(() => assert.ok(body.getByText("Couldn't load the live board")))
   assert.ok(body.getByRole('button', { name: /Retry/ }))
 })
+
+test('clearing the time range asks for all time', async (context) => {
+  const queries = mount(context, board([row('deploy', 'running')]))
+  const body = within(document.body)
+
+  await waitFor(() => assert.ok(body.getByText('deploy')))
+  assert.equal(queries[0]?.all_time, undefined)
+  fireEvent.click(body.getByRole('button', { name: 'Clear time range filter' }))
+
+  await waitFor(() => assert.equal(queries.at(-1)?.all_time, true))
+  assert.equal(queries.at(-1)?.date_range, undefined)
+})

@@ -238,12 +238,29 @@ fn filters_apply_to_counts() {
 }
 
 #[test]
-fn no_window_means_all_time() {
-    let b = board(vec![ran(
-        "ancient",
-        PipelineStatus::Success,
-        Some(Duration::days(400)),
-    )]);
+fn no_window_defaults_to_24h() {
+    let b = board(vec![
+        ran("fresh", PipelineStatus::Success, Some(Duration::hours(2))),
+        ran("old", PipelineStatus::Success, Some(Duration::hours(30))),
+    ]);
+    assert_eq!(ids(&b), vec!["fresh"]);
+    assert_eq!(b.counts.success, 1);
+}
+
+#[test]
+fn all_time_shows_every_finished_run() {
+    let b = board_with(
+        vec![ran(
+            "ancient",
+            PipelineStatus::Success,
+            Some(Duration::days(400)),
+        )],
+        &[],
+        PipelineViewQuery {
+            all_time: true,
+            ..Default::default()
+        },
+    );
     assert_eq!(ids(&b), vec!["ancient"]);
     assert_eq!(b.counts.success, 1);
 }
