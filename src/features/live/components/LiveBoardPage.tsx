@@ -5,6 +5,7 @@ import { ErrorState } from '../../../components/common/ErrorState'
 import { FilterBar } from '../../../components/common/FilterBar'
 import { pushState } from '../../../components/layout/mobileChrome'
 import { useNow } from '../../../hooks/useNow'
+import { STATUS_META } from '../../../theme/status'
 import type { PipelineStatus } from '../../../types/pipelines'
 import type { ProviderSummary } from '../../../types/providers'
 import { isDateRange } from '../../../utils/dateRange'
@@ -12,6 +13,8 @@ import { formatRelativeTime } from '../../../utils/formatRelativeTime'
 import { useLiveBoard } from '../queries/useLiveBoard'
 import { LiveBoardList } from './LiveBoardList'
 import { LiveCountStrip } from './LiveCountStrip'
+
+const isPipelineStatus = (value: string): value is PipelineStatus => Object.hasOwn(STATUS_META, value)
 
 export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): ReactNode {
   const navigate = useNavigate()
@@ -54,6 +57,15 @@ export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): 
       <FilterBar
         filters={{
           search: { value: search, onChange: setSearch, placeholder: 'Search pipelines' },
+          status: {
+            value: statuses,
+            onSelect: (value) => {
+              if (isPipelineStatus(value)) {
+                toggle(value)
+              }
+            },
+            onClear: () => setStatuses([]),
+          },
           provider: { value: provider, onChange: setProvider, options: providerOptions },
           organization: { value: organization, onChange: setOrganization, options: data?.facets.organizations ?? [] },
           dateRange: { value: dateRange, onChange: setDateRange },
