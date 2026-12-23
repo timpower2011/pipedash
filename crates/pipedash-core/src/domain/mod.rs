@@ -20,6 +20,7 @@ pub mod run_action_batch;
 pub mod run_history;
 pub mod run_logs;
 pub mod setup;
+pub mod version_board;
 
 pub use credential::{
     SignInCredential,
@@ -200,4 +201,12 @@ pub use run_logs::{
     RunLogGroup,
     RunLogNode,
     RunLogTree,
+};
+pub use version_board::{
+    AppVersion,
+    ImageVersion,
+    ServiceVersions,
+    VersionBoard,
+    VersionCell,
+    VersionQuery,
 };
