@@ -1,8 +1,9 @@
 import { ActionIcon, Box, Button, Center, Divider, Stack, Tooltip } from '@mantine/core'
-import { IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconActivity, IconPlus, IconTrash, IconVersions } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import { useContextMenu } from '../../../components/common/ContextMenu'
+import { PageNavEntry } from '../../../components/common/PageNavEntry'
 import { fromOf } from '../../../components/layout/mobileChrome'
 import { useProviders } from '../../../queries/useProvidersQueries'
 import { useProviderStore } from '../../../stores/providerStore'
@@ -10,7 +11,6 @@ import type { ProviderSummary } from '../../../types/providers'
 import type { PinKind, PipelineView } from '../../../types/views'
 import { RoleBadge } from '../../auth/components/RoleBadge'
 import { useCurrentUser } from '../../auth/queries/useCurrentUser'
-import { LiveNavEntry } from '../../live/components/LiveNavEntry'
 import { useNotifyItems } from '../../notifications/hooks/useNotifyItems'
 import { useConfirmRemoveProvider } from '../../providers/components/ProviderModals'
 import { useProviderCancelItems } from '../hooks/useCancelActiveRuns'
@@ -143,7 +143,8 @@ export const Navbar = ({ compact = false }: NavbarProps): ReactNode => {
 
   return (
     <Stack h="100%" gap={0}>
-      <LiveNavEntry compact={compact} />
+      <PageNavEntry to="/live" label="Live" icon={IconActivity} compact={compact} />
+      <PageNavEntry to="/versions" label="Versions" icon={IconVersions} compact={compact} />
       {content}
       {dialog}
 
