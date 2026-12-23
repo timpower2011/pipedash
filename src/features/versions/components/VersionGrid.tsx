@@ -34,7 +34,7 @@ export function VersionGrid({ board, onOpen }: VersionGridProps): ReactNode {
                     {row.service}
                   </Text>
                   {row.differs && (
-                    <Badge size="xs" variant="light" color="gray">
+                    <Badge size="xs" variant="light" color="gray" style={{ flexShrink: 0 }}>
                       Differs
                     </Badge>
                   )}

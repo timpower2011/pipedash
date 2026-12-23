@@ -27,7 +27,7 @@ export function VersionCellContent({ cell, onOpen }: VersionCellContentProps): R
                 title={version.image}
                 onClick={() => onOpen(app)}
               >
-                <Text size="sm" ff="monospace" style={{ whiteSpace: 'nowrap' }}>
+                <Text size="sm" ff="monospace">
                   {version.short_tag}
                 </Text>
               </UnstyledButton>

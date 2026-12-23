@@ -9,8 +9,11 @@
   border-spacing: 0;
 }
 
+.table th,
 .table td {
   vertical-align: top;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--mantine-color-default-border);
 }
 
 .table thead th {
