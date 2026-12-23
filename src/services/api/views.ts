@@ -5,6 +5,7 @@ import type {
   PipelineNavigation,
   PipelineView,
   PipelineViewPage,
+  VersionBoard,
   ViewEditorOptions,
   ViewMember,
   ViewSelectionEntry,
@@ -48,6 +49,8 @@ export function createViewsApi(client: HttpClient): ViewsService {
     getPipelineViewPage: async (query) => client.get<PipelineViewPage>(`/pipeline-views/page?${toParams(query)}`),
 
     getLiveBoard: async (query) => client.get<LiveBoard>(`/pipeline-views/live?${toParams(query)}`),
+
+    getVersionBoard: async (query) => client.get<VersionBoard>(`/pipeline-views/versions?${toParams(query)}`),
 
     createPipelineView: async (input) => client.post<PipelineView>('/pipeline-views', input),
 

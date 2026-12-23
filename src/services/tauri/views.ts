@@ -7,6 +7,7 @@ import type {
   PipelineNavigation,
   PipelineView,
   PipelineViewPage,
+  VersionBoard,
   ViewEditorOptions,
   ViewMember,
   ViewSelectionEntry,
@@ -26,6 +27,8 @@ export const viewsTauriService: ViewsService = {
   listPipelineViews: async () => invoke<PipelineView[]>('list_pipeline_views'),
 
   getPipelineViewPage: async (query) => invoke<PipelineViewPage>('get_pipeline_view_page', { query }),
+
+  getVersionBoard: async (query) => invoke<VersionBoard>('get_version_board', { query }),
 
   getLiveBoard: async (query) =>
     invoke<LiveBoard>('get_live_board', { query: { ...query, view: 'all', show_hidden: false } }),

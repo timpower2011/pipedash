@@ -46,6 +46,7 @@ fn minimum_role_per_route() {
     let cases = [
         (Method::GET, "/api/v1/pipelines/cached", Role::Viewer),
         (Method::GET, "/api/v1/pipeline-views/live", Role::Viewer),
+        (Method::GET, "/api/v1/pipeline-views/versions", Role::Viewer),
         (Method::POST, "/api/v1/refresh/all", Role::Viewer),
         (Method::POST, "/api/v1/providers/7/refresh", Role::Viewer),
         (Method::POST, "/api/v1/pipelines/a/runs/query", Role::Viewer),

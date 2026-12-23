@@ -12,6 +12,8 @@ use pipedash_core::domain::{
     PipelineView,
     PipelineViewPage,
     PipelineViewQuery,
+    VersionBoard,
+    VersionQuery,
     ViewEditorOptions,
     ViewMember,
     ViewMembershipChange,
@@ -48,6 +50,16 @@ pub async fn get_pipeline_view_page(
     maybe_core: State<'_, MaybeCoreContext>, query: PipelineViewQuery,
 ) -> Result<PipelineViewPage, ErrorResponse> {
     Ok(view_service(&maybe_core).await?.page(query).await?)
+}
+
+#[tauri::command]
+pub async fn get_version_board(
+    maybe_core: State<'_, MaybeCoreContext>, query: VersionQuery,
+) -> Result<VersionBoard, ErrorResponse> {
+    Ok(view_service(&maybe_core)
+        .await?
+        .version_board(query)
+        .await?)
 }
 
 #[tauri::command]

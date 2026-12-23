@@ -451,3 +451,20 @@ async fn live_board_accepts_a_status_list() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(board["rows"], json!([]));
 }
+
+#[tokio::test]
+async fn versions_returns_the_board() {
+    let h = harness("versions").await;
+
+    let (status, board) = call(
+        &h.app,
+        Method::GET,
+        "/pipeline-views/versions?search=web&environment=qa&only_different=true&show_empty=false",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{board}");
+    assert_eq!(board["services"], json!([]));
+    assert_eq!(board["total"], 0);
+    assert_eq!(board["all_environments"], json!([]));
+}

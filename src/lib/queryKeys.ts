@@ -1,7 +1,7 @@
 import type { LogSearchQuery } from '../types/logs'
 import type { MetricsDashboardQuery } from '../types/metrics'
 import type { RunHistoryQuery } from '../types/run_history'
-import type { LiveBoardQuery, PipelineViewQuery } from '../types/views'
+import type { LiveBoardQuery, PipelineViewQuery, VersionQuery } from '../types/views'
 
 export const ROW_ACTION_KEY = ['pipelineRowAction'] as const
 
@@ -28,6 +28,7 @@ export const queryKeys = {
     views: () => [...queryKeys.pipelines.all, 'views'] as const,
     pages: () => [...queryKeys.pipelines.all, 'page'] as const,
     page: (q: PipelineViewQuery) => [...queryKeys.pipelines.all, 'page', q] as const,
+    versions: (q: VersionQuery) => [...queryKeys.pipelines.pages(), 'versions', q] as const,
     live: (q: LiveBoardQuery) => [...queryKeys.pipelines.pages(), 'live', q] as const,
     viewMembers: (id: string) => [...queryKeys.pipelines.all, 'viewMembers', id] as const,
     pins: () => [...queryKeys.pipelines.all, 'pins'] as const,

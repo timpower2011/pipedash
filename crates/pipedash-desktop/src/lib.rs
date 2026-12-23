@@ -172,6 +172,7 @@ pub fn run() {
             pipeline_views::list_pipeline_views,
             pipeline_views::get_pipeline_view_page,
             pipeline_views::get_live_board,
+            pipeline_views::get_version_board,
             pipeline_views::create_pipeline_view,
             pipeline_views::update_pipeline_view,
             pipeline_views::delete_pipeline_view,

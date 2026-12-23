@@ -188,3 +188,48 @@ export interface PipelineNavigation {
   providers: ProviderSummary[]
   total_pipelines: number
 }
+
+export interface VersionQuery {
+  search?: string | undefined
+  environment?: string | undefined
+  only_different: boolean
+  show_empty: boolean
+}
+
+export interface ImageVersion {
+  image: string
+  short_tag: string
+}
+
+export interface AppVersion {
+  pipeline_id: string
+  name: string
+  main: ImageVersion[]
+  others: ImageVersion[]
+  multiple_versions: boolean
+  sync_status: string | null
+  health_status: string | null
+  last_sync_time: string | null
+  revision: string | null
+  namespace: string | null
+  cluster: string | null
+}
+
+export interface VersionCell {
+  environment: string
+  apps: AppVersion[]
+}
+
+export interface ServiceVersions {
+  service: string
+  differs: boolean
+  cells: VersionCell[]
+}
+
+export interface VersionBoard {
+  environments: string[]
+  all_environments: string[]
+  services: ServiceVersions[]
+  total: number
+  updated_at: string | null
+}
