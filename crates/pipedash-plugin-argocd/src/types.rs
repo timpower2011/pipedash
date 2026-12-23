@@ -151,6 +151,13 @@ pub struct ApplicationStatus {
     pub operation_state: Option<OperationState>,
     pub history: Option<Vec<RevisionHistory>>,
     pub resources: Vec<ResourceStatus>,
+    pub summary: ApplicationSummary,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ApplicationSummary {
+    pub images: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
