@@ -22,6 +22,7 @@ pub struct VersionBoard {
     pub all_environments: Vec<String>,
     pub services: Vec<ServiceVersions>,
     pub total: usize,
+    pub without_images: usize,
     pub updated_at: Option<DateTime<Utc>>,
 }
 

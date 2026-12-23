@@ -180,6 +180,7 @@ pub(in crate::application::services::pipeline_view_service) fn build_version_boa
         all_environments,
         services,
         total,
+        without_images: releases.iter().filter(|r| r.images.is_empty()).count(),
         updated_at: releases.iter().map(|r| r.pipeline.last_updated).max(),
     }
 }

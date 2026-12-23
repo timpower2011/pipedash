@@ -3,11 +3,19 @@ import { type ReactNode, useState } from 'react'
 import { ErrorState } from '../../../components/common/ErrorState'
 import { FilterBar } from '../../../components/common/FilterBar'
 import { useNow } from '../../../hooks/useNow'
-import type { AppVersion } from '../../../types/views'
+import type { VersionBoard } from '../../../types/views'
 import { formatRelativeTime } from '../../../utils/formatRelativeTime'
 import { useVersionBoard } from '../queries/useVersionBoard'
 import { VersionDetails } from './VersionDetails'
 import { VersionGrid } from './VersionGrid'
+
+function emptyText(board: VersionBoard): string {
+  if (board.all_environments.length === 0) {
+    return 'No running versions yet. Refresh your providers to load them.'
+  }
+
+  return board.total === 0 ? 'None of these apps report an image' : 'No services match these filters'
+}
 
 export function VersionsPage(): ReactNode {
   const now = useNow(30_000)
@@ -15,7 +23,7 @@ export function VersionsPage(): ReactNode {
   const [environment, setEnvironment] = useState<string | null>(null)
   const [onlyDifferent, setOnlyDifferent] = useState(false)
   const [showEmpty, setShowEmpty] = useState(false)
-  const [opened, setOpened] = useState<AppVersion | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
 
   const { data, isLoading, error, refetch, isFetching } = useVersionBoard({
     search: search || undefined,
@@ -23,6 +31,9 @@ export function VersionsPage(): ReactNode {
     only_different: onlyDifferent,
     show_empty: showEmpty,
   })
+  const openedApp = data?.services
+    .flatMap((row) => row.cells.flatMap((cell) => cell.apps))
+    .find((app) => app.pipeline_id === opened)
 
   return (
     <Stack p="md" gap="md" h="100%">
@@ -53,7 +64,9 @@ export function VersionsPage(): ReactNode {
           onChange={(event) => setOnlyDifferent(event.currentTarget.checked)}
         />
         <Switch
-          label="Show apps without images"
+          label={
+            data?.without_images ? `Show apps without images (${data.without_images})` : 'Show apps without images'
+          }
           checked={showEmpty}
           onChange={(event) => setShowEmpty(event.currentTarget.checked)}
         />
@@ -68,20 +81,18 @@ export function VersionsPage(): ReactNode {
       )}
       {data && data.services.length === 0 && (
         <Text c="dimmed" ta="center" p="xl">
-          {data.all_environments.length === 0
-            ? 'No running versions yet. Refresh your providers to load them.'
-            : 'No services match these filters'}
+          {emptyText(data)}
         </Text>
       )}
       {data && data.services.length > 0 && (
         <>
-          <VersionGrid board={data} onOpen={setOpened} />
+          <VersionGrid board={data} onOpen={(app) => setOpened(app.pipeline_id)} />
           <Text size="sm" c="dimmed">
             Showing {data.services.length} of {data.total} services
           </Text>
         </>
       )}
-      <VersionDetails app={opened} now={now} onClose={() => setOpened(null)} />
+      <VersionDetails app={openedApp ?? null} now={now} onClose={() => setOpened(null)} />
     </Stack>
   )
 }

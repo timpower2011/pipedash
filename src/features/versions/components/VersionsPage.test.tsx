@@ -47,22 +47,26 @@ function board(dev: AppVersion[], qa: AppVersion[] = []): VersionBoard {
     all_environments: ['dev', 'qa'],
     services: [web],
     total: 3,
+    without_images: 0,
     updated_at: '2026-12-23T10:00:00Z',
   }
 }
 
-function mount(context: TestContext, answer: VersionBoard | Error): VersionQuery[] {
+let client = new QueryClient()
+
+function mount(context: TestContext, answer: VersionBoard | Error | (() => VersionBoard)): VersionQuery[] {
   const queries: VersionQuery[] = []
   context.mock.method(service, 'getVersionBoard', async (query: VersionQuery) => {
     queries.push(query)
     if (answer instanceof Error) {
       throw answer
     }
-    return answer
+    return typeof answer === 'function' ? answer() : answer
   })
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <MantineProvider env="test">
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <MemoryRouter initialEntries={['/versions']}>
           <VersionsPage />
         </MemoryRouter>
@@ -177,7 +181,14 @@ test('a failed read offers a retry', async (context) => {
   assert.ok(body().getByRole('button', { name: /Retry/ }))
 })
 
-const nothing: VersionBoard = { environments: [], all_environments: [], services: [], total: 0, updated_at: null }
+const nothing: VersionBoard = {
+  environments: [],
+  all_environments: [],
+  services: [],
+  total: 0,
+  without_images: 0,
+  updated_at: null,
+}
 
 test('an empty cache suggests a refresh', async (context) => {
   mount(context, nothing)
@@ -187,4 +198,30 @@ test('an empty cache suggests a refresh', async (context) => {
 test('filters that match nothing say so', async (context) => {
   mount(context, { ...board([]), services: [] })
   await waitFor(() => assert.ok(body().getByText('No services match these filters')))
+})
+
+test('open details follow a refetch', async (context) => {
+  let tag = '1'
+  mount(context, () => board([app('dev', [tag], { sync_status: tag === '1' ? 'OutOfSync' : 'Synced' })]))
+  fireEvent.click(await body().findByRole('button', { name: 'dev-web 1, show details' }))
+  const dialog = within(await body().findByRole('dialog'))
+  assert.ok(dialog.getByText('OutOfSync'))
+
+  tag = '2'
+  await act(async () => client.invalidateQueries())
+
+  await waitFor(() => assert.ok(dialog.getByText('acme/web:release-web.2')))
+  assert.ok(dialog.getByText('Synced'))
+  assert.equal(dialog.queryByText('acme/web:release-web.1'), null)
+})
+
+test('the switch says how many apps have no image', async (context) => {
+  mount(context, { ...board([app('dev', ['1'])]), without_images: 43 })
+
+  assert.ok(await body().findByRole('switch', { name: 'Show apps without images (43)' }))
+})
+
+test('a board where no app reports an image says so', async (context) => {
+  mount(context, { ...board([]), services: [], total: 0, without_images: 4 })
+  await waitFor(() => assert.ok(body().getByText('None of these apps report an image')))
 })

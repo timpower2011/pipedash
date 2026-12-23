@@ -11,7 +11,14 @@ const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query
 const { queryKeys } = await import('../../../lib/queryKeys')
 const { useVersionBoard } = await import('./useVersionBoard')
 
-const board = { environments: ['qa'], all_environments: ['dev', 'qa'], services: [], total: 0, updated_at: null }
+const board = {
+  environments: ['qa'],
+  all_environments: ['dev', 'qa'],
+  services: [],
+  total: 0,
+  without_images: 0,
+  updated_at: null,
+}
 let client = new QueryClient()
 
 afterEach(async () => {

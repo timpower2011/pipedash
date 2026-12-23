@@ -231,5 +231,6 @@ export interface VersionBoard {
   all_environments: string[]
   services: ServiceVersions[]
   total: number
+  without_images: number
   updated_at: string | null
 }

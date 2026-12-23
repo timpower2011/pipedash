@@ -47,10 +47,14 @@ pub(super) fn short_tag(image: &str, service: &str) -> String {
     }
 }
 
+fn base_name(image: &str) -> &str {
+    let repository = parse(image).repository;
+    repository.rsplit('/').next().unwrap_or(repository)
+}
+
 fn belongs_to(image: &str, service: &str) -> bool {
-    let name = parse(image);
-    name.repository.rsplit('/').next() == Some(service)
-        || name
+    base_name(image) == service
+        || parse(image)
             .tag
             .is_some_and(|tag| after_service(tag, service).is_some())
 }
@@ -88,10 +92,17 @@ impl<'a> SharedImages<'a> {
                 !unshared || !self.is_shared(image)
             }
         });
-        (
-            main.iter().map(version).collect(),
-            others.iter().map(version).collect(),
-        )
+        let mut main: Vec<ImageVersion> = main.iter().map(version).collect();
+        let repositories: HashSet<&str> = main
+            .iter()
+            .map(|version| parse(&version.image).repository)
+            .collect();
+        if repositories.len() > 1 {
+            for version in &mut main {
+                version.short_tag = format!("{}:{}", base_name(&version.image), version.short_tag);
+            }
+        }
+        (main, others.iter().map(version).collect())
     }
 }
 

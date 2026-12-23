@@ -327,3 +327,41 @@ fn hidden_pipelines_are_excluded() {
     let b = board_with(vec![hidden], &[&id], VersionQuery::default());
     assert!(b.services.is_empty());
 }
+
+#[test]
+fn main_images_from_several_repositories_keep_their_names() {
+    let b = board(vec![
+        app("dev", "cache", &["library/redis:7", "postgres:12"]),
+        app("dev", "web", &["acme/web:1", "busybox:1"]),
+    ]);
+    let tags = |name: &str| -> Vec<String> {
+        service(&b, name).cells[0].apps[0]
+            .main
+            .iter()
+            .map(|i| i.short_tag.clone())
+            .collect()
+    };
+    assert_eq!(tags("cache"), ["redis:7", "postgres:12"]);
+    assert_eq!(tags("web"), ["1"]);
+}
+
+#[test]
+fn apps_without_images_are_counted_either_way() {
+    for show_empty in [false, true] {
+        let q = VersionQuery {
+            show_empty,
+            search: Some("web".into()),
+            ..Default::default()
+        };
+        let b = board_with(
+            vec![
+                app("dev", "web", &["acme/web:1"]),
+                app("qa", "web", &[]),
+                app("dev", "cron", &[]),
+            ],
+            &[],
+            q,
+        );
+        assert_eq!(b.without_images, 2);
+    }
+}
