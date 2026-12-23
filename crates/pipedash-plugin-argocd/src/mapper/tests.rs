@@ -358,3 +358,55 @@ fn application_links_exist_only_with_a_server_url() {
     );
     assert_eq!(app_url("", "web"), "");
 }
+
+const PLAIN_SPEC: &str = r#"{"source":{"repoURL":"https://github.com/acme/web","path":"deploy"},"destination":{"namespace":"web"},"project":"qa"}"#;
+
+#[test]
+fn images_come_from_the_app_summary() {
+    let with_images = app(
+        PLAIN_SPEC,
+        r#","summary":{"images":["postgres:12.16","acme/web:release-web.1.2.0"]}"#,
+    );
+    let without = app(PLAIN_SPEC, r#","summary":{}"#);
+
+    let metadata = map_application_to_pipeline(&with_images, "").metadata;
+    assert_eq!(
+        metadata["images"],
+        serde_json::json!(["acme/web:release-web.1.2.0", "postgres:12.16"])
+    );
+    assert_eq!(metadata["service"], "web");
+    assert_eq!(metadata["environment"], "qa");
+    assert!(!map_application_to_pipeline(&without, "")
+        .metadata
+        .contains_key("images"));
+}
+
+#[test]
+fn service_and_environment_follow_the_project() {
+    let cases = [
+        ("qa-7-tenant", "qa", "7-tenant", "qa"),
+        ("staging-7-tenant", "staging-cluster", "7-tenant", "staging"),
+        ("team-a-web", "team-a", "web", "team-a"),
+        ("cdc-voice-bot", "dev", "cdc-voice-bot", "dev"),
+        ("qa-", "qa", "qa-", "qa"),
+    ];
+    for (name, project, service, environment) in cases {
+        assert_eq!(
+            super::release::service_and_environment(name, project),
+            (service.to_string(), environment.to_string()),
+            "{name} in {project}"
+        );
+    }
+}
+
+#[test]
+fn last_sync_time_is_the_newest_sync() {
+    let app = app(
+        PLAIN_SPEC,
+        r#","history":[{"deployedAt":"2026-10-18T10:00:00Z","id":1,"source":{"repoURL":""}},{"deployedAt":"2026-10-20T10:00:00Z","id":2,"source":{"repoURL":""}}]"#,
+    );
+    assert_eq!(
+        map_application_to_pipeline(&app, "").metadata["last_sync_time"],
+        "2026-10-20T10:00:00+00:00"
+    );
+}

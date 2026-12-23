@@ -25,6 +25,8 @@ use crate::domain::{
     PipelineView,
     PipelineViewPage,
     PipelineViewQuery,
+    VersionBoard,
+    VersionQuery,
     ViewRef,
 };
 use crate::event::{
@@ -80,6 +82,13 @@ impl PipelineViewService {
         let mut snapshot = self.snapshot().await?;
         self.presenter.pipelines(&mut snapshot.pipelines).await?;
         Ok(page::live::build_live_board(&snapshot, &query, Utc::now()))
+    }
+
+    pub async fn version_board(&self, query: VersionQuery) -> DomainResult<VersionBoard> {
+        Ok(page::versions::build_version_board(
+            &self.snapshot().await?,
+            &query,
+        ))
     }
 
     pub async fn menu_snapshot(&self) -> DomainResult<PipelineMenuSnapshot> {

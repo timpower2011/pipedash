@@ -64,6 +64,9 @@ function resolvePageTitle(ctx: PageTitleContext): string {
   if (ctx.pathname === '/live') {
     return 'Live'
   }
+  if (ctx.pathname === '/versions') {
+    return 'Versions'
+  }
   return 'Page not found'
 }
 

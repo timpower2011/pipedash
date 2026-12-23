@@ -25,6 +25,8 @@ use pipedash_core::domain::{
     PipelineView,
     PipelineViewPage,
     PipelineViewQuery,
+    VersionBoard,
+    VersionQuery,
     ViewEditorOptions,
     ViewMember,
     ViewMembershipChange,
@@ -78,6 +80,7 @@ pub fn router() -> Router<AppState> {
         .route("/", get(list_views).post(create_view))
         .route("/page", get(page))
         .route("/live", get(live))
+        .route("/versions", get(versions))
         .route("/order", put(reorder_views))
         .route("/hidden", put(set_hidden))
         .route("/pins", get(list_pins).put(set_pin))
@@ -114,6 +117,18 @@ async fn page(
 ) -> ApiResult<Json<PipelineViewPage>> {
     Ok(Json(
         state.pipeline_view_service().await?.page(query).await?,
+    ))
+}
+
+async fn versions(
+    State(state): State<AppState>, Query(query): Query<VersionQuery>,
+) -> ApiResult<Json<VersionBoard>> {
+    Ok(Json(
+        state
+            .pipeline_view_service()
+            .await?
+            .version_board(query)
+            .await?,
     ))
 }
 

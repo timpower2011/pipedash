@@ -14,6 +14,7 @@ use crate::{
 };
 
 pub(crate) mod catalog;
+mod release;
 pub(crate) mod runs;
 
 fn operation_outcome(operation: &types::OperationState) -> Option<(PipelineStatus, &'static str)> {
@@ -269,12 +270,23 @@ pub(crate) fn map_application_to_pipeline(app: &types::Application, _server_url:
     );
 
     if let Some(history) = app.status.history.as_ref() {
-        if let Some(last_sync) = history.first() {
+        if let Some(last_sync) = history.iter().max_by_key(|entry| entry.deployed_at) {
             metadata.insert(
                 "last_sync_time".to_string(),
                 serde_json::json!(last_sync.deployed_at.to_rfc3339()),
             );
         }
+    }
+
+    let (service, environment) =
+        release::service_and_environment(&app.metadata.name, &app.spec.project);
+    metadata.insert("service".to_string(), serde_json::json!(service));
+    metadata.insert("environment".to_string(), serde_json::json!(environment));
+
+    let mut images = app.status.summary.images.clone();
+    images.sort();
+    if !images.is_empty() {
+        metadata.insert("images".to_string(), serde_json::json!(images));
     }
 
     metadata.insert("source_type".to_string(), serde_json::json!(source.kind()));

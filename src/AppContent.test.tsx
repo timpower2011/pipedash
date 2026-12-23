@@ -172,3 +172,19 @@ test('the tab title of the live board says Live', async () => {
 
   await waitFor(() => assert.equal(document.title, 'Live · Pipedash'))
 })
+
+test('the versions page opens from the sidebar with its own title', async () => {
+  const view = render(
+    <MantineProvider env="test">
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/versions']}>
+          <AppContent />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </MantineProvider>
+  )
+
+  await waitFor(() => assert.equal(document.title, 'Versions · Pipedash'))
+  await waitFor(() => assert.ok(view.getByRole('heading', { name: 'Versions' })))
+  assert.equal(view.getByRole('link', { name: 'Versions' }).getAttribute('href'), '/versions')
+})

@@ -59,6 +59,7 @@ mod sections;
 mod sort;
 #[cfg(test)]
 mod tests;
+pub(super) mod versions;
 
 pub(super) struct Snapshot {
     pub pipelines: Vec<Pipeline>,

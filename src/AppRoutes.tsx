@@ -19,6 +19,12 @@ const LiveBoardPage = lazy(() =>
   }))
 )
 
+const VersionsPage = lazy(() =>
+  import('./features/versions/components/VersionsPage').then((m) => ({
+    default: m.VersionsPage,
+  }))
+)
+
 const PipelineDetailRoute = lazy(() =>
   import('./features/runs/routes/PipelineDetailRoute').then((m) => ({
     default: m.PipelineDetailRoute,
@@ -103,6 +109,14 @@ export function AppRoutes({
         element={
           <LazyRoute>
             <LiveBoardPage providers={providers} />
+          </LazyRoute>
+        }
+      />
+      <Route
+        path="/versions"
+        element={
+          <LazyRoute>
+            <VersionsPage />
           </LazyRoute>
         }
       />
