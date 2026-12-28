@@ -58,9 +58,9 @@ impl ArgocdPlugin {
     }
 
     async fn live_state(
-        backend: &Backend, app: &types::Application, server_url: &str,
+        backend: &Backend, app: &types::Application, default_environment: &str,
     ) -> (Pipeline, PluginResult<()>) {
-        let mut pipeline = mapper::map_application_to_pipeline(app, server_url);
+        let mut pipeline = mapper::map_application_to_pipeline(app, default_environment);
         if !mapper::needs_resource_tree(app) {
             return (pipeline, Ok(()));
         }
@@ -73,9 +73,9 @@ impl ArgocdPlugin {
     }
 
     async fn listed_pipeline(
-        backend: &Backend, app: &types::Application, server_url: &str,
+        backend: &Backend, app: &types::Application, default_environment: &str,
     ) -> PluginResult<Pipeline> {
-        let (pipeline, checked) = Self::live_state(backend, app, server_url).await;
+        let (pipeline, checked) = Self::live_state(backend, app, default_environment).await;
         match checked {
             Err(error @ PluginError::RateLimited { .. }) => return Err(error),
             Err(error) => warn!(
@@ -90,12 +90,13 @@ impl ArgocdPlugin {
     }
 
     async fn reflect_live_state(
-        backend: &Backend, app: &types::Application, server_url: &str, run: &mut PipelineRun,
+        backend: &Backend, app: &types::Application, default_environment: &str,
+        run: &mut PipelineRun,
     ) -> PluginResult<()> {
         if !mapper::runs::follows_live_state(app, run) {
             return Ok(());
         }
-        let (pipeline, checked) = Self::live_state(backend, app, server_url).await;
+        let (pipeline, checked) = Self::live_state(backend, app, default_environment).await;
         let unhealthy = matches!(
             pipeline.status,
             PipelineStatus::Degraded | PipelineStatus::Failed
@@ -223,8 +224,7 @@ plugin_impl!(ArgocdPlugin [
     async fn fetch_pipelines(&self) -> PluginResult<Vec<Pipeline>> {
         debug!("Fetching configured pipelines");
         let client = self.client()?;
-        let server_url = self.get_server_url();
-        debug!(server_url, "Using configured server URL");
+        let default_environment = config::default_environment(&self.config);
 
         let mut apps = client.list_applications().await?;
         debug!(total_apps = apps.len(), "Retrieved all applications");
@@ -262,7 +262,7 @@ plugin_impl!(ArgocdPlugin [
 
         let live_states: Vec<_> = filtered_apps
             .iter()
-            .map(|app| Self::listed_pipeline(client, app, server_url))
+            .map(|app| Self::listed_pipeline(client, app, &default_environment))
             .collect();
         let pipelines = join_buffered(live_states, RESOURCE_TREE_CONCURRENCY)
             .await
@@ -287,7 +287,7 @@ plugin_impl!(ArgocdPlugin [
 
         let mut runs = mapper::runs::map_runs(&app, server_url, limit);
         for run in &mut runs {
-            Self::reflect_live_state(client, &app, server_url, run).await?;
+            Self::reflect_live_state(client, &app, "", run).await?;
         }
 
         Ok(runs)
@@ -317,7 +317,7 @@ plugin_impl!(ArgocdPlugin [
                     PluginError::PipelineNotFound(format!("Run {} not found", run_number))
                 })?,
         };
-        Self::reflect_live_state(client, &app, server_url, &mut run).await?;
+        Self::reflect_live_state(client, &app, "", &mut run).await?;
 
         Ok(run)
     }

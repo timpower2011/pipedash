@@ -16,6 +16,12 @@ import { LiveCountStrip } from './LiveCountStrip'
 
 const isPipelineStatus = (value: string): value is PipelineStatus => Object.hasOwn(STATUS_META, value)
 
+function pick<T>(list: T[], value: T, selected: boolean): T[] {
+  const rest = list.filter((item) => item !== value)
+
+  return selected ? [...rest, value] : rest
+}
+
 export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): ReactNode {
   const navigate = useNavigate()
   const location = useLocation()
@@ -23,22 +29,21 @@ export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): 
   const now = useNow(30_000)
   const [statuses, setStatuses] = useState<PipelineStatus[]>([])
   const [search, setSearch] = useState('')
-  const [provider, setProvider] = useState<string | null>(null)
+  const [providerIds, setProviderIds] = useState<number[]>([])
   const [organization, setOrganization] = useState<string | null>(null)
   const [dateRange, setDateRange] = useState<string | null>('24h')
 
   const { data, isLoading, error, refetch, isFetching } = useLiveBoard({
     statuses,
     search: search || undefined,
-    provider_id: provider === null ? undefined : Number(provider),
+    provider_ids: providerIds,
     organization: organization ?? undefined,
     date_range: isDateRange(dateRange) ? dateRange : undefined,
     all_time: isDateRange(dateRange) ? undefined : true,
     utc_offset_minutes: -new Date().getTimezoneOffset(),
   })
 
-  const toggle = (status: PipelineStatus) =>
-    setStatuses((current) => (current.includes(status) ? current.filter((s) => s !== status) : [...current, status]))
+  const toggle = (status: PipelineStatus) => setStatuses((current) => pick(current, status, !current.includes(status)))
   const providerOptions = (data?.facets.provider_ids ?? []).map((id) => ({
     value: String(id),
     label: providers.find((p) => p.id === id)?.name ?? String(id),
@@ -59,20 +64,25 @@ export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): 
           search: { value: search, onChange: setSearch, placeholder: 'Search pipelines' },
           status: {
             value: statuses,
-            onSelect: (value) => {
+            onSelect: (value, selected) => {
               if (isPipelineStatus(value)) {
-                toggle(value)
+                setStatuses((current) => pick(current, value, selected))
               }
             },
             onClear: () => setStatuses([]),
           },
-          provider: { value: provider, onChange: setProvider, options: providerOptions },
+          providers: {
+            value: providerIds.map(String),
+            onSelect: (value, selected) => setProviderIds((current) => pick(current, Number(value), selected)),
+            onClear: () => setProviderIds([]),
+            options: providerOptions,
+          },
           organization: { value: organization, onChange: setOrganization, options: data?.facets.organizations ?? [] },
           dateRange: { value: dateRange, onChange: setDateRange },
         }}
         onClearAll={() => {
           setSearch('')
-          setProvider(null)
+          setProviderIds([])
           setOrganization(null)
           setDateRange('24h')
           setStatuses([])

@@ -13,18 +13,20 @@ interface OptionFilter extends ValueFilter {
   allLabel?: string
 }
 
+interface MultiFilter {
+  value: string[]
+  onSelect: (value: string, selected: boolean) => void
+  onClear: () => void
+}
+
 interface FilterConfig {
   search?: {
     value: string
     onChange: (value: string) => void
     placeholder?: string
   }
-  status?: {
-    value: string[]
-    onSelect: (status: string, selected: boolean) => void
-    onClear: () => void
-    options?: { value: string; label: string }[]
-  }
+  status?: MultiFilter & { options?: { value: string; label: string }[] }
+  providers?: MultiFilter & { options: { value: string; label: string }[] }
   provider?: OptionFilter
   organization?: OptionFilter
   repository?: OptionFilter
@@ -60,11 +62,15 @@ export interface FilterSelectItem extends Pick<FilterSelectProps, 'label' | 'dat
   searchable: boolean
 }
 
+export interface FilterMultiSelectItem extends MultiFilter {
+  label: string
+  data: { value: string; label: string }[]
+}
+
 export interface FilterSheetProps {
   opened: boolean
   onClose: () => void
-  status: FilterConfig['status']
-  statusOptions: { value: string; label: string }[]
+  multiSelects: FilterMultiSelectItem[]
   selects: FilterSelectItem[]
   hasActiveFilters: boolean
   onClear: () => void

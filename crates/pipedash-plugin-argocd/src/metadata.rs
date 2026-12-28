@@ -98,5 +98,15 @@ fn create_config_schema() -> ConfigSchema {
             )
             .scope(ConfigScope::Resources),
         )
+        .add_field(
+            ConfigField::text(
+                config::DEFAULT_ENVIRONMENT_KEY,
+                ConfigSection::Settings,
+                "Default environment (optional)",
+            )
+            .description(
+                "Environment shown on the Versions page for applications whose project and name do not mention one, for example prod.",
+            ),
+        )
         .add_field(status_page_field())
 }

@@ -288,3 +288,28 @@ fn cap_keeps_an_old_active_row_in_activity_order() {
     assert_eq!(b.rows.len(), 200);
     assert_eq!(ids(&b).last(), Some(&"old"));
 }
+
+#[test]
+fn several_providers_can_be_picked() {
+    let hour = Some(Duration::hours(1));
+    let on = |id: i64, name: &str| Pipeline {
+        id: format!("stub__{id}__{name}"),
+        provider_id: id,
+        ..ran(name, PipelineStatus::Running, hour)
+    };
+    let shown = |provider_id: Option<i64>, provider_ids: Vec<i64>| {
+        let q = PipelineViewQuery {
+            provider_id,
+            provider_ids,
+            ..Default::default()
+        };
+        board_with(vec![on(1, "one"), on(2, "two")], &[], q)
+            .counts
+            .running
+    };
+    assert_eq!(shown(None, vec![]), 2);
+    assert_eq!(shown(None, vec![2]), 1);
+    assert_eq!(shown(None, vec![1, 2]), 2);
+    assert_eq!(shown(Some(1), vec![]), 1);
+    assert_eq!(shown(None, vec![7]), 0);
+}

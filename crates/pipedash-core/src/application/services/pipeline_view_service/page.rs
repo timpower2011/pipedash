@@ -302,7 +302,7 @@ pub(super) fn build_page(
                     .organization
                     .as_ref()
                     .is_none_or(|o| *o == organization)
-                && filters.provider_id.is_none_or(|p| ids.contains(&p))
+                && filters.provider_matches(ids.iter().copied())
                 && filters.search_matches([
                     repo.as_str(),
                     organization.as_str(),
@@ -342,7 +342,7 @@ pub(super) fn build_page(
         .chain(own_sections.into_iter().map(|(_, section)| section))
         .collect();
 
-    let pinned = if q.view == ViewRef::All && q.provider_id.is_none() {
+    let pinned = if q.view == ViewRef::All && q.provider_id.is_none() && q.provider_ids.is_empty() {
         ctx.ordered_pins(s, &filters)
             .into_iter()
             .map(|item| ctx.view_pipeline(item))

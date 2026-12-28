@@ -10,7 +10,7 @@ use crate::domain::{
 };
 
 pub(super) struct Filters {
-    pub(super) provider_id: Option<i64>,
+    provider_ids: Vec<i64>,
     pub(super) statuses: Vec<PipelineStatus>,
     pub(super) organization: Option<String>,
     pub(super) cutoff: Option<DateTime<Utc>>,
@@ -20,7 +20,12 @@ pub(super) struct Filters {
 impl Filters {
     pub(super) fn new(q: &PipelineViewQuery, now: DateTime<Utc>) -> Self {
         Self {
-            provider_id: q.provider_id,
+            provider_ids: q
+                .provider_ids
+                .iter()
+                .copied()
+                .chain(q.provider_id)
+                .collect(),
             statuses: q.statuses.clone(),
             organization: q.organization.clone().filter(|o| !o.is_empty()),
             cutoff: q
@@ -35,11 +40,15 @@ impl Filters {
     }
 
     pub(super) fn active(&self) -> bool {
-        self.provider_id.is_some()
+        !self.provider_ids.is_empty()
             || !self.statuses.is_empty()
             || self.organization.is_some()
             || self.cutoff.is_some()
             || self.search.is_some()
+    }
+
+    pub(super) fn provider_matches(&self, mut ids: impl Iterator<Item = i64>) -> bool {
+        self.provider_ids.is_empty() || ids.any(|id| self.provider_ids.contains(&id))
     }
 
     pub(super) fn search_matches<'a>(&self, values: impl IntoIterator<Item = &'a str>) -> bool {
@@ -60,7 +69,7 @@ impl Filters {
         {
             return false;
         }
-        if self.provider_id.is_some_and(|id| id != p.provider_id) {
+        if !self.provider_matches(std::iter::once(p.provider_id)) {
             return false;
         }
         if !self.statuses.is_empty() && !self.statuses.contains(&p.status) {

@@ -13,23 +13,22 @@ const FIELD_WIDTH = '9em'
 export const FilterSheet = ({
   opened,
   onClose,
-  status,
-  statusOptions,
+  multiSelects,
   selects,
   hasActiveFilters,
   onClear,
 }: FilterSheetProps): ReactNode => {
-  const statusRow = status && (
-    <FieldRow title="Status">
+  const multiRows = multiSelects.map(({ label, data, value, onSelect, onClear }) => (
+    <FieldRow key={label} title={label}>
       {(id) => (
         <MultiSelect
           id={id}
-          placeholder={status.value.length > 0 ? undefined : 'All'}
-          data={statusOptions}
-          value={status.value}
-          onOptionSubmit={(value) => status.onSelect(value, true)}
-          onRemove={(value) => status.onSelect(value, false)}
-          onClear={status.onClear}
+          placeholder={value.length > 0 ? undefined : 'All'}
+          data={data}
+          value={value}
+          onOptionSubmit={(option) => onSelect(option, true)}
+          onRemove={(option) => onSelect(option, false)}
+          onClear={onClear}
           variant="unstyled"
           w={FIELD_WIDTH}
           classNames={{ root: fieldClasses.field, input: fieldClasses.fieldInput }}
@@ -37,7 +36,7 @@ export const FilterSheet = ({
         />
       )}
     </FieldRow>
-  )
+  ))
 
   const selectRows = selects.map(({ key, label, data, value, onChange, searchable }) => (
     <FieldRow key={key} title={label}>
@@ -76,7 +75,7 @@ export const FilterSheet = ({
     <StandardModal opened={opened} onClose={onClose} title="Filters" size="md">
       <Stack gap="lg">
         <IosGroup>
-          {statusRow}
+          {multiRows}
           {selectRows}
         </IosGroup>
         {clearGroup}

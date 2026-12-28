@@ -931,6 +931,19 @@ async fn kubernetes_mode_lists_each_configured_namespace_and_never_cluster_wide(
 }
 
 #[tokio::test]
+async fn the_default_environment_covers_applications_that_name_none() {
+    for (configured, expected) in [(" Prod ", "prod"), ("", "default")] {
+        let (plugin, _) = cluster_plugin(&[
+            ("namespaces", "argocd,team"),
+            ("default_environment", configured),
+        ])
+        .await;
+        let pipelines = plugin.fetch_pipelines().await.unwrap();
+        assert_eq!(pipelines[0].metadata["environment"], expected);
+    }
+}
+
+#[tokio::test]
 async fn kubernetes_mode_without_namespaces_lists_cluster_wide() {
     let (plugin, requests) = cluster_plugin(&[("namespaces", "")]).await;
 

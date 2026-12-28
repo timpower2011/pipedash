@@ -8,11 +8,16 @@ use serde::{
     Serialize,
 };
 
+mod lists;
 pub mod presentation;
 pub mod reference;
 pub mod rules;
 pub mod selection;
 
+use lists::{
+    id_list,
+    status_list,
+};
 use presentation::{
     SectionPresentation,
     ViewPresentation,
@@ -36,31 +41,6 @@ where
     D: Deserializer<'de>,
 {
     Option::<T>::deserialize(deserializer).map(Some)
-}
-
-pub(super) fn status_list<'de, D>(deserializer: D) -> Result<Vec<PipelineStatus>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Raw {
-        List(Vec<PipelineStatus>),
-        Joined(String),
-    }
-
-    match Raw::deserialize(deserializer)? {
-        Raw::List(statuses) => Ok(statuses),
-        Raw::Joined(joined) => joined
-            .split(',')
-            .filter(|status| !status.is_empty())
-            .map(|status| {
-                PipelineStatus::deserialize(serde::de::value::StrDeserializer::<D::Error>::new(
-                    status,
-                ))
-            })
-            .collect(),
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -314,6 +294,8 @@ pub struct PipelineViewQuery {
     pub view: ViewRef,
     #[serde(default)]
     pub provider_id: Option<i64>,
+    #[serde(default, deserialize_with = "id_list")]
+    pub provider_ids: Vec<i64>,
     #[serde(default)]
     pub search: Option<String>,
     #[serde(default, deserialize_with = "status_list")]
