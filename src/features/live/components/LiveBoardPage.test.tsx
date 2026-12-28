@@ -25,7 +25,7 @@ function board(rows: ViewPipeline[], total = rows.length): LiveBoard {
     counts: { running: 1, queued: 0, success: 1, failed: 0 },
     rows,
     total,
-    facets: { organizations: ['acme'], provider_ids: [1] },
+    facets: { organizations: ['acme'], provider_ids: [1, 2] },
     updated_at: '2026-12-21T11:30:00Z',
   }
 }
@@ -158,4 +158,52 @@ test('the status filter and the tiles share one selection', async (context) => {
 
   await waitFor(() => assert.deepEqual(queries.at(-1)?.statuses, ['failed']))
   assert.equal(body.getByRole('button', { name: /Failed/ }).getAttribute('aria-pressed'), 'true')
+})
+
+test('several providers can be ticked and cleared', async (context) => {
+  const queries = mount(context, board([row('deploy', 'running')]))
+  const body = within(document.body)
+
+  await waitFor(() => assert.ok(body.getByText('deploy')))
+  assert.deepEqual(queries[0]?.provider_ids, [])
+  fireEvent.click(body.getByRole('combobox', { name: 'Provider' }))
+  fireEvent.click(await body.findByRole('option', { name: '1', hidden: true }))
+  fireEvent.click(await body.findByRole('option', { name: '2', hidden: true }))
+  await waitFor(() => assert.deepEqual(queries.at(-1)?.provider_ids, [1, 2]))
+
+  fireEvent.click(body.getByRole('option', { name: '1', hidden: true }))
+  await waitFor(() => assert.deepEqual(queries.at(-1)?.provider_ids, [2]))
+
+  fireEvent.click(body.getByRole('button', { name: 'Clear filters' }))
+  await waitFor(() => assert.equal(body.queryByRole('button', { name: 'Clear provider filter' }), null))
+})
+
+test('choosing all organizations removes the filter', async (context) => {
+  const queries = mount(context, board([row('deploy', 'running')]))
+  const body = within(document.body)
+
+  await waitFor(() => assert.ok(body.getByText('deploy')))
+  fireEvent.click(body.getByRole('combobox', { name: 'Organization' }))
+  fireEvent.click(await body.findByRole('option', { name: 'acme', hidden: true }))
+  await waitFor(() => assert.equal(queries.at(-1)?.organization, 'acme'))
+  fireEvent.click(body.getByRole('combobox', { name: 'Organization' }))
+  fireEvent.click(await body.findByRole('option', { name: 'All organizations', hidden: true }))
+
+  await waitFor(() => assert.ok(body.getByText('deploy')))
+  assert.equal(body.queryByRole('button', { name: 'Clear organization filter' }), null)
+  assert.ok(queries.every((query) => query.organization !== ''))
+})
+
+test('a status can be unticked in the dropdown', async (context) => {
+  const queries = mount(context, board([row('deploy', 'running')]))
+  const body = within(document.body)
+
+  await waitFor(() => assert.ok(body.getByText('deploy')))
+  fireEvent.click(body.getByRole('combobox', { name: 'Status' }))
+  fireEvent.click(await body.findByRole('option', { name: 'Failed', hidden: true }))
+  await waitFor(() => assert.deepEqual(queries.at(-1)?.statuses, ['failed']))
+  fireEvent.click(body.getByRole('option', { name: 'Failed', hidden: true }))
+
+  await waitFor(() => assert.equal(body.queryByRole('button', { name: 'Clear status filter' }), null))
+  assert.equal(body.getByRole('button', { name: /Failed/ }).getAttribute('aria-pressed'), 'false')
 })

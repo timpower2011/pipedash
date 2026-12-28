@@ -453,6 +453,21 @@ async fn live_board_accepts_a_status_list() {
 }
 
 #[tokio::test]
+async fn live_board_accepts_a_provider_list() {
+    let h = harness("live-providers").await;
+
+    for (ids, expected) in [
+        ("1,2", StatusCode::OK),
+        ("", StatusCode::OK),
+        ("x", StatusCode::BAD_REQUEST),
+    ] {
+        let uri = format!("/pipeline-views/live?provider_ids={ids}");
+        let (status, _) = call(&h.app, Method::GET, &uri, None).await;
+        assert_eq!(status, expected, "{ids}");
+    }
+}
+
+#[tokio::test]
 async fn versions_returns_the_board() {
     let h = harness("versions").await;
 

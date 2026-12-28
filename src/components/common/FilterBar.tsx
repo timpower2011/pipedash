@@ -34,6 +34,7 @@ export const FilterBar = ({ filters, onClearAll, sheet }: FilterBarProps): React
   const hasActiveFilters = !!(
     filters.search?.value ||
     filters.status?.value.length ||
+    filters.providers?.value.length ||
     filters.provider?.value ||
     filters.organization?.value ||
     filters.repository?.value ||
@@ -51,6 +52,7 @@ export const FilterBar = ({ filters, onClearAll, sheet }: FilterBarProps): React
     }
     filters.search?.onChange('')
     filters.status?.onClear()
+    filters.providers?.onClear()
     filters.provider?.onChange(null)
     filters.organization?.onChange(null)
     filters.repository?.onChange(null)
@@ -60,8 +62,11 @@ export const FilterBar = ({ filters, onClearAll, sheet }: FilterBarProps): React
     filters.dateRange?.onChange(null)
   }
 
-  const status = filters.status
-  const statusOptions = status?.options ?? STATUS_OPTIONS
+  const { status, providers } = filters
+  const multiSelects = [
+    ...(status ? [{ ...status, label: 'Status', data: status.options ?? STATUS_OPTIONS }] : []),
+    ...(providers?.options.length ? [{ ...providers, label: 'Provider', data: providers.options }] : []),
+  ]
 
   const selects = [
     ...OPTION_FILTERS.flatMap(({ key, label, allLabel }) => {
@@ -80,7 +85,7 @@ export const FilterBar = ({ filters, onClearAll, sheet }: FilterBarProps): React
             ...filter.options.map((option) => (typeof option === 'string' ? { value: option, label: option } : option)),
           ],
           value: filter.value,
-          onChange: filter.onChange,
+          onChange: (value: string | null) => filter.onChange(value || null),
           searchable: true,
         },
       ]
@@ -113,11 +118,13 @@ export const FilterBar = ({ filters, onClearAll, sheet }: FilterBarProps): React
 
   if (mobileShell) {
     const activeLabels = [
-      ...(status?.value.length ? ['Status'] : []),
+      ...multiSelects.filter((select) => select.value.length > 0).map((select) => select.label),
       ...selects.filter((select) => select.value).map((select) => select.label),
     ]
     const clearSheetFilters = (): void => {
-      status?.onClear()
+      for (const select of multiSelects) {
+        select.onClear()
+      }
       for (const select of selects) {
         select.onChange(null)
       }
@@ -155,8 +162,7 @@ export const FilterBar = ({ filters, onClearAll, sheet }: FilterBarProps): React
         <FilterSheet
           opened={sheetOpen}
           onClose={() => sheet?.onClose()}
-          status={status}
-          statusOptions={statusOptions}
+          multiSelects={multiSelects}
           selects={selects}
           hasActiveFilters={activeLabels.length > 0}
           onClear={clearSheetFilters}
@@ -170,23 +176,24 @@ export const FilterBar = ({ filters, onClearAll, sheet }: FilterBarProps): React
       <Group gap="sm" wrap="wrap" align="flex-start">
         {searchInput()}
 
-        {status && (
+        {multiSelects.map(({ label, data, value, onSelect, onClear }) => (
           <MultiSelect
-            aria-label="Status"
-            placeholder={status.value.length > 0 ? undefined : 'Status'}
-            data={statusOptions}
-            value={status.value}
-            onOptionSubmit={(value) => status.onSelect(value, true)}
-            onRemove={(value) => status.onSelect(value, false)}
-            onClear={status.onClear}
+            key={label}
+            aria-label={label}
+            placeholder={value.length > 0 ? undefined : label}
+            data={data}
+            value={value}
+            onOptionSubmit={(option) => onSelect(option, true)}
+            onRemove={(option) => onSelect(option, false)}
+            onClear={onClear}
             clearable
-            clearButtonProps={{ 'aria-label': 'Clear status filter' }}
+            clearButtonProps={{ 'aria-label': `Clear ${label.toLowerCase()} filter` }}
             leftSection={<IconFilter size={14} aria-hidden />}
             miw={130}
             flex={1}
             maw="100%"
           />
-        )}
+        ))}
 
         {selects.map(({ key, label, data, value, onChange, searchable }) => (
           <FilterSelect key={key} label={label} data={data} value={value} onChange={onChange} searchable={searchable} />
