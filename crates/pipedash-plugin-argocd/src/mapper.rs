@@ -161,7 +161,9 @@ pub(crate) fn pipeline_id_of(app: &types::Application) -> String {
     config::build_pipeline_id(namespace, &app.metadata.name)
 }
 
-pub(crate) fn map_application_to_pipeline(app: &types::Application, _server_url: &str) -> Pipeline {
+pub(crate) fn map_application_to_pipeline(
+    app: &types::Application, default_environment: &str,
+) -> Pipeline {
     let (status, resource_state) = map_state(app);
 
     let last_run = app
@@ -278,8 +280,11 @@ pub(crate) fn map_application_to_pipeline(app: &types::Application, _server_url:
         }
     }
 
-    let (service, environment) =
-        release::service_and_environment(&app.metadata.name, &app.spec.project);
+    let (service, environment) = release::service_and_environment(
+        &app.metadata.name,
+        &app.spec.project,
+        default_environment,
+    );
     metadata.insert("service".to_string(), serde_json::json!(service));
     metadata.insert("environment".to_string(), serde_json::json!(environment));
 

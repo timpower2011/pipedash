@@ -392,9 +392,36 @@ fn service_and_environment_follow_the_project() {
     ];
     for (name, project, service, environment) in cases {
         assert_eq!(
-            super::release::service_and_environment(name, project),
+            super::release::service_and_environment(name, project, ""),
             (service.to_string(), environment.to_string()),
             "{name} in {project}"
+        );
+    }
+}
+
+#[test]
+fn team_projects_take_the_environment_from_the_name_or_the_default() {
+    let cases = [
+        ("prod-7-tenant", "master", "", "7-tenant", "prod"),
+        ("prod-sc-portal-01", "sc", "prod", "sc-portal-01", "prod"),
+        (
+            "uat-prod-7-data-sync",
+            "glotech",
+            "prod",
+            "prod-7-data-sync",
+            "uat",
+        ),
+        ("airflow", "data", "prod", "airflow", "prod"),
+        ("data-chatbot", "data", "prod", "data-chatbot", "prod"),
+        ("airflow", "data", "", "airflow", "data"),
+        ("prod-", "master", "", "prod-", "master"),
+        ("prod-web", "qa", "prod", "prod-web", "qa"),
+    ];
+    for (name, project, default, service, environment) in cases {
+        assert_eq!(
+            super::release::service_and_environment(name, project, default),
+            (service.to_string(), environment.to_string()),
+            "{name} in {project}, default {default:?}"
         );
     }
 }

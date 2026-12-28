@@ -35,6 +35,14 @@ pub(crate) fn get_server_url(config: &HashMap<String, String>) -> PluginResult<S
     required_base_url(config, "server_url", "Missing server_url in config").map(str::to_string)
 }
 
+pub(crate) const DEFAULT_ENVIRONMENT_KEY: &str = "default_environment";
+
+pub(crate) fn default_environment(config: &HashMap<String, String>) -> String {
+    value(config, DEFAULT_ENVIRONMENT_KEY)
+        .unwrap_or_default()
+        .to_lowercase()
+}
+
 pub(crate) fn parse_organizations_filter(config: &HashMap<String, String>) -> Option<Vec<String>> {
     csv_list(config, "organizations")
 }
