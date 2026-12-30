@@ -133,6 +133,32 @@ fn active_rows_ignore_the_window() {
 }
 
 #[test]
+fn only_running_rows_ignore_the_window() {
+    let old = || {
+        vec![
+            ran("run", PipelineStatus::Running, Some(Duration::days(30))),
+            ran(
+                "out-of-sync",
+                PipelineStatus::Pending,
+                Some(Duration::days(28)),
+            ),
+        ]
+    };
+    let b = board(old());
+    assert_eq!(ids(&b), vec!["run"]);
+    assert_eq!(b.counts.queued, 0);
+
+    let all_time = PipelineViewQuery {
+        all_time: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        ids(&board_with(old(), &[], all_time)),
+        vec!["run", "out-of-sync"]
+    );
+}
+
+#[test]
 fn finished_without_last_run_never_shows() {
     let b = board(vec![ran("never", PipelineStatus::Success, None)]);
     assert!(b.rows.is_empty());
@@ -165,6 +191,7 @@ fn rows_order_by_status_then_latest_activity() {
         ran("bad-old", PipelineStatus::Failed, ago(8)),
         ran("bad-new", PipelineStatus::Failed, ago(3)),
         ran("queued", PipelineStatus::Pending, ago(5)),
+        ran("halted", PipelineStatus::Halted, ago(7)),
         ran("run-old", PipelineStatus::Running, ago(9)),
         ran("run-new", PipelineStatus::Running, ago(6)),
     ]);
@@ -174,6 +201,7 @@ fn rows_order_by_status_then_latest_activity() {
             "run-new",
             "run-old",
             "queued",
+            "halted",
             "bad-new",
             "bad-old",
             "degraded",
@@ -311,7 +339,7 @@ fn all_time_shows_every_finished_run() {
 fn a_pipeline_that_never_ran_is_not_queued() {
     let b = board(vec![
         ran("never", PipelineStatus::Pending, None),
-        ran("waiting", PipelineStatus::Pending, Some(Duration::days(3))),
+        ran("waiting", PipelineStatus::Pending, Some(Duration::hours(3))),
         ran("starting", PipelineStatus::Running, None),
     ]);
     assert_eq!(ids(&b), vec!["starting", "waiting"]);
@@ -414,7 +442,7 @@ fn an_older_run_shows_past_the_window_only_while_it_runs() {
     assert_eq!(numbers(&b), [Some(1), Some(9)]);
 
     let b = board_of_runs(web(), &[], vec![waiting(3), waiting(2)], q());
-    assert_eq!(numbers(&b), [Some(3)]);
+    assert!(b.rows.is_empty());
 }
 
 #[test]

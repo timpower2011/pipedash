@@ -17,6 +17,7 @@ pub enum PipelineStatus {
     Degraded,
     Running,
     Pending,
+    Halted,
     Cancelled,
     Skipped,
 }

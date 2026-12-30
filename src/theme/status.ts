@@ -10,6 +10,7 @@ import {
   IconCircleXFilled,
   IconClockFilled,
   IconCloudOff,
+  IconPlayerPauseFilled,
   IconTool,
 } from '@tabler/icons-react'
 
@@ -27,6 +28,7 @@ export const STATUS_META: Record<PipelineStatus, StatusMeta> = {
   degraded: { label: 'Degraded', tone: 'degraded', icon: IconAlertTriangle },
   running: { label: 'Running', tone: 'running', icon: IconCircleCaretRightFilled },
   pending: { label: 'Pending', tone: 'pending', icon: IconClockFilled },
+  halted: { label: 'Halted', tone: 'degraded', icon: IconPlayerPauseFilled },
   cancelled: { label: 'Cancelled', tone: 'neutral', icon: IconBan },
   skipped: { label: 'Skipped', tone: 'neutral', icon: IconCircleChevronsRight },
 }

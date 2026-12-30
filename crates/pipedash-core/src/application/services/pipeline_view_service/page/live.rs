@@ -37,11 +37,12 @@ fn rank(status: &PipelineStatus) -> u8 {
     match status {
         PipelineStatus::Running => 0,
         PipelineStatus::Pending => 1,
-        PipelineStatus::Failed => 2,
-        PipelineStatus::Degraded => 3,
-        PipelineStatus::Success => 4,
-        PipelineStatus::Cancelled => 5,
-        PipelineStatus::Skipped => 6,
+        PipelineStatus::Halted => 2,
+        PipelineStatus::Failed => 3,
+        PipelineStatus::Degraded => 4,
+        PipelineStatus::Success => 5,
+        PipelineStatus::Cancelled => 6,
+        PipelineStatus::Skipped => 7,
     }
 }
 
@@ -49,16 +50,16 @@ struct Entry<'a> {
     index: usize,
     pipeline: Cow<'a, Pipeline>,
     run_number: Option<i64>,
-    newest: bool,
 }
 
 impl Entry<'_> {
     fn in_window(&self, cutoff: Option<DateTime<Utc>>) -> bool {
         let status = &self.pipeline.status;
         *status == PipelineStatus::Running
-            || self.pipeline.last_run.is_some_and(|last| {
-                (self.newest && is_active(status)) || cutoff.is_none_or(|cutoff| last >= cutoff)
-            })
+            || self
+                .pipeline
+                .last_run
+                .is_some_and(|last| cutoff.is_none_or(|cutoff| last >= cutoff))
     }
 }
 
@@ -76,7 +77,6 @@ fn run_entry<'a>(index: usize, pipeline: &Pipeline, run: &PipelineRun, newest: b
             ..pipeline.clone()
         }),
         run_number: Some(run.run_number),
-        newest,
     }
 }
 
@@ -93,7 +93,6 @@ fn entries<'a>(
             index,
             pipeline: Cow::Borrowed(item.pipeline),
             run_number: None,
-            newest: true,
         }],
     }
 }

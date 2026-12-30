@@ -14,22 +14,13 @@ use pipedash_plugin_api::{
 use crate::types;
 
 pub(crate) fn map_status(state: &types::PipelineState) -> PipelineStatus {
+    let stage = state.stage.as_ref().map(|stage| stage.name.as_str());
     match state.name.as_str() {
-        "PENDING" | "READY" => PipelineStatus::Pending,
-        "PARSING" => PipelineStatus::Running,
-        "IN_PROGRESS" => {
-            let is_paused = state
-                .stage
-                .as_ref()
-                .map(|s| s.name == "PAUSED")
-                .unwrap_or(false);
-            if is_paused {
-                PipelineStatus::Pending
-            } else {
-                PipelineStatus::Running
-            }
-        }
-        "PAUSED" | "HALTED" => PipelineStatus::Pending,
+        "HALTED" => PipelineStatus::Halted,
+        "PENDING" | "IN_PROGRESS" if stage == Some("HALTED") => PipelineStatus::Halted,
+        "IN_PROGRESS" if stage == Some("PAUSED") => PipelineStatus::Pending,
+        "PARSING" | "IN_PROGRESS" => PipelineStatus::Running,
+        "PENDING" | "READY" | "PAUSED" => PipelineStatus::Pending,
         "COMPLETED" => match state.result.as_ref().map(|r| r.name.as_str()) {
             Some("SUCCESSFUL") => PipelineStatus::Success,
             Some("FAILED") | Some("ERROR") => PipelineStatus::Failed,
@@ -49,7 +40,7 @@ pub(crate) fn steps_to_log_nodes(steps: &[types::PipelineStep]) -> Vec<LogNode> 
             let status = map_status(&step.state);
             let log = match status {
                 PipelineStatus::Running => Some(LogAvailability::Partial),
-                PipelineStatus::Pending => Some(LogAvailability::Pending),
+                PipelineStatus::Pending | PipelineStatus::Halted => Some(LogAvailability::Pending),
                 _ => step.started_on.map(|_| LogAvailability::Ready),
             };
             LogNode {

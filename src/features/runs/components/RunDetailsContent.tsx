@@ -65,7 +65,7 @@ function LoadedRunDetails({
   children,
 }: LoadedProps): ReactNode {
   const rows = useDetailRows(providerId, run)
-  const isRunning = run.status === 'running' || run.status === 'pending'
+  const isRunning = run.status === 'running' || run.status === 'pending' || run.status === 'halted'
   let progress: ReactNode = 'Details update live.'
   if (run.pace.queued) {
     progress = (

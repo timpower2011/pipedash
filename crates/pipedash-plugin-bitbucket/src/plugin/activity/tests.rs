@@ -84,6 +84,12 @@ fn running_runs_are_followed_but_a_long_wait_for_approval_is_not() {
         vec![run(1, "PENDING", now() - Duration::minutes(10))]
     ));
     assert!(!is_due(days_ago, checked, vec![run(1, "PAUSED", days_ago)]));
+    assert!(!is_due(days_ago, checked, vec![run(1, "HALTED", days_ago)]));
+    assert!(is_due(
+        days_ago,
+        checked,
+        vec![run(1, "HALTED", now() - Duration::minutes(10))]
+    ));
 }
 
 #[test]

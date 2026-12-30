@@ -40,7 +40,7 @@ pub fn watch_snapshot(
         ));
     }
     let status = match run.status {
-        PipelineStatus::Pending => BuildWatchRunStatus::Pending,
+        PipelineStatus::Pending | PipelineStatus::Halted => BuildWatchRunStatus::Pending,
         PipelineStatus::Running => BuildWatchRunStatus::Running,
         PipelineStatus::Success => BuildWatchRunStatus::Success,
         PipelineStatus::Failed | PipelineStatus::Degraded => BuildWatchRunStatus::Failed,

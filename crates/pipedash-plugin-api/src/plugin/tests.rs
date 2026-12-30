@@ -113,6 +113,10 @@ fn default_run_actions_follow_status_and_capabilities() {
     assert!(running.cancel.allowed && running.force_cancel.allowed && running.watch);
     assert!(!running.rerun.allowed && !running.review.allowed);
 
+    let halted = plugin.run_actions(&facts, &run(PipelineStatus::Halted, &empty, None));
+    assert!(halted.cancel.allowed && halted.watch);
+    assert!(!halted.rerun.allowed && !halted.force_cancel.allowed);
+
     let review = HashMap::from([("awaiting_review".to_string(), json!(true))]);
     let waiting = plugin.run_actions(&facts, &run(PipelineStatus::Pending, &review, None));
     assert!(!waiting.cancel.allowed && waiting.review.allowed);

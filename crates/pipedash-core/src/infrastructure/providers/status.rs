@@ -10,6 +10,7 @@ pub(crate) fn plugin_status(
         Core::Degraded => Api::Degraded,
         Core::Running => Api::Running,
         Core::Pending => Api::Pending,
+        Core::Halted => Api::Halted,
         Core::Cancelled => Api::Cancelled,
         Core::Skipped => Api::Skipped,
     }

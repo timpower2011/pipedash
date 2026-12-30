@@ -117,6 +117,15 @@ test('without the watch a running run only gets the 30 second heartbeat', async 
   assert.equal(fetchDetails.mock.callCount(), 2)
 })
 
+test('a halted run keeps the heartbeat, so resuming it shows up', async (context) => {
+  const fetchDetails = setup(context, () => 'halted')
+  renderHook(() => useRunDetails('p1', 3, true), { wrapper })
+  await tick(context, 0)
+
+  await tick(context, 30_000)
+  assert.equal(fetchDetails.mock.callCount(), 2)
+})
+
 test('run-updated events replace the details without any fetch', async (context) => {
   const fetchDetails = setup(context, () => 'running')
   const { result } = renderHook(() => useRunDetails('p1', 3, true), { wrapper })

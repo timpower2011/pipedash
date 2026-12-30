@@ -1,7 +1,15 @@
 import type { ActionAvailability, PipelineActionState, RunActionState, RunPace } from './actions'
 import type { ActionCopy, DisplayField, RunDisplay } from './presentation'
 
-export type PipelineStatus = 'success' | 'failed' | 'degraded' | 'running' | 'pending' | 'cancelled' | 'skipped'
+export type PipelineStatus =
+  | 'success'
+  | 'failed'
+  | 'degraded'
+  | 'running'
+  | 'pending'
+  | 'halted'
+  | 'cancelled'
+  | 'skipped'
 
 export interface ResourceState {
   label: string

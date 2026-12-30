@@ -116,7 +116,7 @@ export function useNotifyItems(): NotifyItems {
 
   const policyOptions: NotifyItems['policyOptions'] = (pipeline) => {
     const current = pipelineState(pipeline.id)
-    const active = pipeline.status === 'running' || pipeline.status === 'pending'
+    const active = pipeline.status === 'running' || pipeline.status === 'pending' || pipeline.status === 'halted'
     const copy: Record<PipelineNotifyState, [label: string, description: string]> = {
       default: ['Follow notification settings', 'Uses the kinds and providers chosen in Settings.'],
       pending: [
