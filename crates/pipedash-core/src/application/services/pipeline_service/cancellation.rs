@@ -42,8 +42,14 @@ fn unique<T: Clone + std::hash::Hash + Eq>(items: impl IntoIterator<Item = T>) -
         .collect()
 }
 
+const UNFINISHED: [PipelineStatus; 3] = [
+    PipelineStatus::Running,
+    PipelineStatus::Pending,
+    PipelineStatus::Halted,
+];
+
 fn is_unfinished(status: &PipelineStatus) -> bool {
-    matches!(status, PipelineStatus::Running | PipelineStatus::Pending)
+    UNFINISHED.contains(status)
 }
 
 fn next_scan(history: &RunHistoryPage, page: usize, scan_depth: usize) -> Option<(usize, usize)> {
@@ -186,7 +192,7 @@ impl PipelineService {
             let query = RunHistoryQuery {
                 page,
                 page_size: SCAN_PAGE_SIZE,
-                statuses: vec![PipelineStatus::Running, PipelineStatus::Pending],
+                statuses: UNFINISHED.to_vec(),
                 scan_depth,
                 ..RunHistoryQuery::default()
             };

@@ -67,7 +67,9 @@ impl Tracked {
 fn in_flight(run: &Pipeline, now: DateTime<Utc>) -> bool {
     match mapper::map_status(&run.state) {
         PipelineStatus::Running => true,
-        PipelineStatus::Pending => now - run.created_on < FOLLOW_WAITING_FOR,
+        PipelineStatus::Pending | PipelineStatus::Halted => {
+            now - run.created_on < FOLLOW_WAITING_FOR
+        }
         _ => false,
     }
 }

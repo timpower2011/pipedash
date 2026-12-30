@@ -27,6 +27,7 @@ pub enum PipelineStatus {
     Degraded,
     Running,
     Pending,
+    Halted,
     Cancelled,
     Skipped,
 }
@@ -54,6 +55,7 @@ impl PipelineStatus {
             PipelineStatus::Degraded => "degraded",
             PipelineStatus::Running => "running",
             PipelineStatus::Pending => "pending",
+            PipelineStatus::Halted => "halted",
             PipelineStatus::Cancelled => "cancelled",
             PipelineStatus::Skipped => "skipped",
         }

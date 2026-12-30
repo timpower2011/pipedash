@@ -12,11 +12,12 @@ use crate::domain::{
     ViewDisplay,
 };
 
-const SEVERITY: [PipelineStatus; 7] = [
+const SEVERITY: [PipelineStatus; 8] = [
     PipelineStatus::Failed,
     PipelineStatus::Degraded,
     PipelineStatus::Running,
     PipelineStatus::Pending,
+    PipelineStatus::Halted,
     PipelineStatus::Cancelled,
     PipelineStatus::Success,
     PipelineStatus::Skipped,

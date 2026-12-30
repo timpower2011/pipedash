@@ -112,7 +112,7 @@ impl RunWatch {
         self.finished = match &result {
             Ok(observed) => !matches!(
                 observed.run.status,
-                PipelineStatus::Pending | PipelineStatus::Running
+                PipelineStatus::Pending | PipelineStatus::Running | PipelineStatus::Halted
             ),
             Err(_) => true,
         };

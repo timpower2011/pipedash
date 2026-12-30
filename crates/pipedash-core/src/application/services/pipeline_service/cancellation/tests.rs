@@ -49,6 +49,7 @@ async fn cancellation_targets_should_keep_only_unfinished_runs_and_skip_pipeline
             run_as(&active.id, 2, PipelineStatus::Running),
             run_as(&active.id, 1, PipelineStatus::Success),
             run_as(&active.id, 3, PipelineStatus::Pending),
+            run_as(&active.id, 4, PipelineStatus::Halted),
         ],
     )
     .await;
@@ -72,8 +73,8 @@ async fn cancellation_targets_should_keep_only_unfinished_runs_and_skip_pipeline
         .iter()
         .map(|run| run.run_number)
         .collect();
-    assert_eq!(numbers, [3, 2]);
-    assert_eq!(targets.run_count, 2);
+    assert_eq!(numbers, [4, 3, 2]);
+    assert_eq!(targets.run_count, 3);
     assert!(targets.skipped.is_empty());
     assert!(targets.failed_pipeline_ids.is_empty());
 }

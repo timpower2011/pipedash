@@ -35,7 +35,15 @@ fn every_pipeline_and_step_state_maps_to_a_status() {
         ),
         (
             serde_json::json!({"name": "HALTED"}),
-            PipelineStatus::Pending,
+            PipelineStatus::Halted,
+        ),
+        (
+            serde_json::json!({"name": "IN_PROGRESS", "stage": {"name": "HALTED"}}),
+            PipelineStatus::Halted,
+        ),
+        (
+            serde_json::json!({"name": "PENDING", "stage": {"name": "HALTED"}}),
+            PipelineStatus::Halted,
         ),
         (completed("SUCCESSFUL"), PipelineStatus::Success),
         (completed("FAILED"), PipelineStatus::Failed),
@@ -72,7 +80,8 @@ fn steps_become_job_nodes_with_the_availability_of_their_log() {
             {"uuid":"{f}","name":"Smoke","state":{"name":"COMPLETED","result":{"name":"NOT_RUN"}}},
             {"uuid":"{g}","name":"Release","state":{"name":"COMPLETED","result":{"name":"STOPPED"}},
              "started_on":"2026-10-28T10:03:00.000Z","completed_on":"2026-10-28T10:03:10.000Z"},
-            {"uuid":"{h}","name":"Cleanup","state":{"name":"COMPLETED","result":{"name":"STOPPED"}}}
+            {"uuid":"{h}","name":"Cleanup","state":{"name":"COMPLETED","result":{"name":"STOPPED"}}},
+            {"uuid":"{i}","name":"Publish","state":{"name":"PENDING","stage":{"name":"HALTED"}}}
         ]"#,
     )
     .unwrap();
@@ -124,6 +133,12 @@ fn steps_become_job_nodes_with_the_availability_of_their_log() {
                 Some(LogAvailability::Ready)
             ),
             ("{h}", "Cleanup", PipelineStatus::Cancelled, None),
+            (
+                "{i}",
+                "Publish",
+                PipelineStatus::Halted,
+                Some(LogAvailability::Pending)
+            ),
         ]
     );
     assert!(nodes

@@ -43,7 +43,7 @@ export function useRunDetails(
     enabled: active,
     refetchInterval: (query) => {
       const data = query.state.data
-      const isRunning = data?.status === 'running' || data?.status === 'pending'
+      const isRunning = data?.status === 'running' || data?.status === 'pending' || data?.status === 'halted'
 
       if (!isRunning || !cancellationWatch) {
         watchStart.current = null

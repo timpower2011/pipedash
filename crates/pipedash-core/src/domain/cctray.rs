@@ -64,6 +64,7 @@ fn last_build_status(status: &PipelineStatus) -> &'static str {
         PipelineStatus::Failed | PipelineStatus::Degraded => "Failure",
         PipelineStatus::Running
         | PipelineStatus::Pending
+        | PipelineStatus::Halted
         | PipelineStatus::Cancelled
         | PipelineStatus::Skipped => "Unknown",
     }

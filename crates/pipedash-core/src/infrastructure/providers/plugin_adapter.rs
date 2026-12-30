@@ -135,6 +135,7 @@ impl PluginAdapter {
             }
             pipedash_plugin_api::PipelineStatus::Running => crate::domain::PipelineStatus::Running,
             pipedash_plugin_api::PipelineStatus::Pending => crate::domain::PipelineStatus::Pending,
+            pipedash_plugin_api::PipelineStatus::Halted => crate::domain::PipelineStatus::Halted,
             pipedash_plugin_api::PipelineStatus::Cancelled => {
                 crate::domain::PipelineStatus::Cancelled
             }

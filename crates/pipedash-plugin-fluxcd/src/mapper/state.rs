@@ -69,6 +69,7 @@ pub(crate) fn status_label(status: PipelineStatus) -> &'static str {
         PipelineStatus::Degraded => "Degraded",
         PipelineStatus::Running => "Reconciling",
         PipelineStatus::Pending => "Pending",
+        PipelineStatus::Halted => "Halted",
         PipelineStatus::Skipped => "Suspended",
         PipelineStatus::Cancelled => "Cancelled",
     }

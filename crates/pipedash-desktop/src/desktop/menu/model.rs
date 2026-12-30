@@ -85,6 +85,7 @@ fn context(value: &str) -> String {
 fn status(value: &PipelineStatus) -> &'static str {
     match value {
         PipelineStatus::Pending => "Pending",
+        PipelineStatus::Halted => "Halted",
         PipelineStatus::Running => "Running",
         PipelineStatus::Success => "Succeeded",
         PipelineStatus::Failed => "Failed",

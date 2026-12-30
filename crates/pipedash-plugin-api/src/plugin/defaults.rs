@@ -63,7 +63,7 @@ fn namespace_target(metadata: &std::collections::HashMap<String, Value>) -> Opti
 pub fn run_actions(capabilities: &PluginCapabilities, run: &RunFacts<'_>) -> RunActionState {
     let active = matches!(
         run.status,
-        PipelineStatus::Running | PipelineStatus::Pending
+        PipelineStatus::Running | PipelineStatus::Pending | PipelineStatus::Halted
     );
     let awaiting_review = awaits_review(run.metadata);
 

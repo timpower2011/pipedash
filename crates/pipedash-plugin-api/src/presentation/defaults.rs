@@ -69,6 +69,7 @@ pub(super) fn status_options() -> Vec<StatusOption> {
         (PipelineStatus::Degraded, "Degraded"),
         (PipelineStatus::Running, "Running"),
         (PipelineStatus::Pending, "Pending"),
+        (PipelineStatus::Halted, "Halted"),
         (PipelineStatus::Cancelled, "Cancelled"),
         (PipelineStatus::Skipped, "Skipped"),
     ]
