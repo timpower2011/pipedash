@@ -610,13 +610,27 @@ fn configured_repositories_should_prefix_root_jobs() {
 }
 
 fn jobs_with_last_builds(path: &str) -> Reply {
-    let asks_status = path.ends_with("?tree=name,lastBuild[number,result,building,timestamp]");
+    let asks_status = path.ends_with(
+        "?tree=name,lastBuild[number,result,building,timestamp],queueItem[inQueueSince]",
+    );
     let body = match (path.split('?').next(), asks_status) {
         (Some("/job/deploy/api/json"), true) => {
             r#"{"name":"deploy","lastBuild":{"number":12,"building":true,"result":null,"timestamp":1767225600000}}"#
         }
         (Some("/job/tests/api/json"), true) => {
             r#"{"name":"tests","lastBuild":{"number":40,"building":false,"result":"FAILURE","timestamp":1767225600000}}"#
+        }
+        (Some("/job/waiting/api/json"), true) => {
+            r#"{"name":"waiting","lastBuild":{"number":7,"building":false,"result":"SUCCESS","timestamp":1767225600000},"queueItem":{"inQueueSince":1767229200000}}"#
+        }
+        (Some("/job/first/api/json"), true) => {
+            r#"{"name":"first","lastBuild":null,"queueItem":{"inQueueSince":1767229200000}}"#
+        }
+        (Some("/job/busy/api/json"), true) => {
+            r#"{"name":"busy","lastBuild":{"number":3,"building":true,"result":null,"timestamp":1767225600000},"queueItem":{"inQueueSince":1767229200000}}"#
+        }
+        (Some("/job/never/api/json"), true) => {
+            r#"{"name":"never","lastBuild":null,"queueItem":null}"#
         }
         (Some("/job/deploy/api/json"), false) => r#"{"name":"deploy","lastBuild":{"number":12}}"#,
         (Some("/job/tests/api/json"), false) => r#"{"name":"tests","lastBuild":{"number":40}}"#,
@@ -670,4 +684,58 @@ async fn refresh_reads_each_job_status_from_one_request() {
     );
     assert!(pipelines.iter().all(|pipeline| pipeline.last_run.is_some()));
     assert_eq!(requests.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_job_in_the_queue_is_pending_since_it_was_queued() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let server_url = stub_server(
+        Arc::new(AtomicUsize::new(0)),
+        Duration::ZERO,
+        jobs_with_last_builds,
+    )
+    .await;
+    let mut plugin = JenkinsPlugin::new();
+    plugin
+        .initialize(
+            1,
+            HashMap::from([
+                ("server_url".to_string(), server_url),
+                ("username".to_string(), "alice".to_string()),
+                ("token".to_string(), "secret".to_string()),
+                (
+                    "selected_items".to_string(),
+                    "waiting,first,busy,never".to_string(),
+                ),
+            ]),
+            Some(Arc::new(reqwest::Client::new())),
+        )
+        .unwrap();
+
+    let mut pipelines = plugin.fetch_pipelines().await.unwrap();
+    pipelines.sort_by(|a, b| a.id.cmp(&b.id));
+
+    let seen: Vec<_> = pipelines
+        .iter()
+        .map(|pipeline| {
+            (
+                pipeline.id.as_str(),
+                pipeline.status,
+                pipeline.last_run.map(|at| at.timestamp_millis()),
+            )
+        })
+        .collect();
+    use pipedash_plugin_api::PipelineStatus::{
+        Pending,
+        Running,
+    };
+    assert_eq!(
+        seen,
+        [
+            ("busy", Running, Some(1767225600000)),
+            ("first", Pending, Some(1767229200000)),
+            ("never", Pending, None),
+            ("waiting", Pending, Some(1767229200000)),
+        ]
+    );
 }

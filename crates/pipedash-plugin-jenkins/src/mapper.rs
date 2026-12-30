@@ -39,6 +39,24 @@ pub(crate) fn build_status(build: &types::Build) -> PipelineStatus {
     }
 }
 
+pub(crate) fn job_status(job: &types::Job) -> (PipelineStatus, Option<DateTime<Utc>>) {
+    let latest = job.last_build.as_ref().map(|build| {
+        (
+            build_status(build),
+            DateTime::from_timestamp_millis(build.timestamp),
+        )
+    });
+    match (latest, &job.queue_item) {
+        (Some((PipelineStatus::Running, started)), _) => (PipelineStatus::Running, started),
+        (_, Some(queued)) => (
+            PipelineStatus::Pending,
+            DateTime::from_timestamp_millis(queued.in_queue_since),
+        ),
+        (Some(latest), None) => latest,
+        (None, None) => (PipelineStatus::Pending, None),
+    }
+}
+
 fn build_name(build: &types::Build, job_path: &str) -> String {
     match build
         .full_display_name

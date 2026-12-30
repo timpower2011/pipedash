@@ -25,6 +25,15 @@ pub(crate) struct Job {
     #[serde(rename = "lastBuild")]
     #[serde(default)]
     pub last_build: Option<Build>,
+    #[serde(rename = "queueItem")]
+    #[serde(default)]
+    pub queue_item: Option<QueueItem>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct QueueItem {
+    #[serde(rename = "inQueueSince")]
+    pub in_queue_since: i64,
 }
 
 #[derive(Debug, Deserialize)]
