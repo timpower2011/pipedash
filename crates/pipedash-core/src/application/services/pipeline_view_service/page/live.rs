@@ -33,6 +33,18 @@ fn is_active(status: &PipelineStatus) -> bool {
     matches!(status, PipelineStatus::Running | PipelineStatus::Pending)
 }
 
+fn rank(status: &PipelineStatus) -> u8 {
+    match status {
+        PipelineStatus::Running => 0,
+        PipelineStatus::Pending => 1,
+        PipelineStatus::Failed => 2,
+        PipelineStatus::Degraded => 3,
+        PipelineStatus::Success => 4,
+        PipelineStatus::Cancelled => 5,
+        PipelineStatus::Skipped => 6,
+    }
+}
+
 struct Entry<'a> {
     index: usize,
     pipeline: Cow<'a, Pipeline>,
@@ -44,11 +56,9 @@ impl Entry<'_> {
     fn in_window(&self, cutoff: Option<DateTime<Utc>>) -> bool {
         let status = &self.pipeline.status;
         *status == PipelineStatus::Running
-            || (self.newest && is_active(status))
-            || self
-                .pipeline
-                .last_run
-                .is_some_and(|last| cutoff.is_none_or(|cutoff| last >= cutoff))
+            || self.pipeline.last_run.is_some_and(|last| {
+                (self.newest && is_active(status)) || cutoff.is_none_or(|cutoff| last >= cutoff)
+            })
     }
 }
 
@@ -163,9 +173,9 @@ pub(in crate::application::services::pipeline_view_service) fn build_live_board(
 
     rows.sort_by(|a, b| {
         let (pa, pb) = (&a.pipeline, &b.pipeline);
-        pa.last_run
-            .is_some()
-            .cmp(&pb.last_run.is_some())
+        rank(&pa.status)
+            .cmp(&rank(&pb.status))
+            .then_with(|| pa.last_run.is_some().cmp(&pb.last_run.is_some()))
             .then_with(|| pb.last_run.cmp(&pa.last_run))
             .then_with(|| natural_cmp(&pa.name, &pb.name))
             .then_with(|| b.run_number.cmp(&a.run_number))

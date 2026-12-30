@@ -142,7 +142,7 @@ impl JenkinsClient {
     pub async fn fetch_job_details(&self, job_path: &str) -> PluginResult<types::Job> {
         let encoded_path = config::encode_job_name(job_path);
         let url = format!(
-            "{}/job/{}/api/json?tree=name,lastBuild[number,result,building,timestamp]",
+            "{}/job/{}/api/json?tree=name,lastBuild[number,result,building,timestamp],queueItem[inQueueSince]",
             self.server_url, encoded_path
         );
 
@@ -236,15 +236,7 @@ impl JenkinsClient {
         let job = self.fetch_job_details(&job_path).await?;
         tracing::debug!(elapsed = ?job_start.elapsed(), "Fetched Jenkins job details");
 
-        let (status, last_run) = if let Some(build) = &job.last_build {
-            let build_status = mapper::build_status(build);
-            let build_time = chrono::DateTime::from_timestamp_millis(build.timestamp)
-                .map(|dt| dt.with_timezone(&Utc));
-            (build_status, build_time)
-        } else {
-            tracing::debug!("No last Jenkins build found");
-            (pipedash_plugin_api::PipelineStatus::Pending, None)
-        };
+        let (status, last_run) = mapper::job_status(&job);
 
         let (org, repo) = config::split_job_path(&job_path);
         let repository_field = if job_path.contains('/') {

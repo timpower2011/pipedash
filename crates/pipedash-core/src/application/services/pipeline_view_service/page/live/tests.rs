@@ -155,14 +155,33 @@ fn finished_rows_outside_window_are_dropped() {
 }
 
 #[test]
-fn rows_order_by_latest_activity() {
+fn rows_order_by_status_then_latest_activity() {
+    let ago = |hours| Some(Duration::hours(hours));
     let b = board(vec![
-        ran("s", PipelineStatus::Success, Some(Duration::hours(3))),
-        ran("q", PipelineStatus::Pending, Some(Duration::hours(5))),
-        ran("f", PipelineStatus::Failed, Some(Duration::hours(1))),
-        ran("r", PipelineStatus::Running, Some(Duration::hours(9))),
+        ran("skipped", PipelineStatus::Skipped, ago(1)),
+        ran("cancelled", PipelineStatus::Cancelled, ago(1)),
+        ran("ok-new", PipelineStatus::Success, ago(1)),
+        ran("degraded", PipelineStatus::Degraded, ago(2)),
+        ran("bad-old", PipelineStatus::Failed, ago(8)),
+        ran("bad-new", PipelineStatus::Failed, ago(3)),
+        ran("queued", PipelineStatus::Pending, ago(5)),
+        ran("run-old", PipelineStatus::Running, ago(9)),
+        ran("run-new", PipelineStatus::Running, ago(6)),
     ]);
-    assert_eq!(ids(&b), vec!["f", "s", "q", "r"]);
+    assert_eq!(
+        ids(&b),
+        vec![
+            "run-new",
+            "run-old",
+            "queued",
+            "bad-new",
+            "bad-old",
+            "degraded",
+            "ok-new",
+            "cancelled",
+            "skipped"
+        ]
+    );
 }
 
 #[test]
@@ -172,7 +191,7 @@ fn status_filter_narrows_rows_not_counts() {
         ..Default::default()
     };
     let b = board_with(four(), &[], q);
-    assert_eq!(ids(&b), vec!["queue", "run"]);
+    assert_eq!(ids(&b), vec!["run", "queue"]);
     assert_eq!(b.counts, ones());
 }
 
@@ -289,16 +308,18 @@ fn all_time_shows_every_finished_run() {
 }
 
 #[test]
-fn queued_without_a_run_yet_comes_first() {
+fn a_pipeline_that_never_ran_is_not_queued() {
     let b = board(vec![
-        ran("s", PipelineStatus::Success, Some(Duration::minutes(1))),
-        ran("q", PipelineStatus::Pending, None),
+        ran("never", PipelineStatus::Pending, None),
+        ran("waiting", PipelineStatus::Pending, Some(Duration::days(3))),
+        ran("starting", PipelineStatus::Running, None),
     ]);
-    assert_eq!(ids(&b), vec!["q", "s"]);
+    assert_eq!(ids(&b), vec!["starting", "waiting"]);
+    assert_eq!((b.counts.queued, b.counts.running, b.total), (1, 1, 2));
 }
 
 #[test]
-fn cap_keeps_an_old_active_row_in_activity_order() {
+fn cap_keeps_an_old_active_row_on_top() {
     let mut pipelines = vec![ran("old", PipelineStatus::Running, Some(Duration::days(3)))];
     pipelines.extend((0..300).map(|i| {
         ran(
@@ -309,7 +330,7 @@ fn cap_keeps_an_old_active_row_in_activity_order() {
     }));
     let b = board(pipelines);
     assert_eq!(b.rows.len(), 200);
-    assert_eq!(ids(&b).last(), Some(&"old"));
+    assert_eq!(ids(&b).first(), Some(&"old"));
 }
 
 #[test]
@@ -374,12 +395,12 @@ fn every_stored_run_is_its_own_row() {
     let b = board_of_runs(pipelines, &[], runs, PipelineViewQuery::default());
 
     assert_eq!(ids(&b), ["web", "web", "app"]);
-    assert_eq!(numbers(&b), [Some(3), Some(2), None]);
+    assert_eq!(numbers(&b), [Some(2), Some(3), None]);
     assert_eq!((b.counts.success, b.counts.failed, b.total), (2, 1, 3));
-    let second = &b.rows[1].pipeline.pipeline;
-    assert_eq!(second.status, PipelineStatus::Failed);
-    assert_eq!(second.branch.as_deref(), Some("v2"));
-    assert_eq!(second.last_run, Some(now() - Duration::minutes(2)));
+    let failed = &b.rows[0].pipeline.pipeline;
+    assert_eq!(failed.status, PipelineStatus::Failed);
+    assert_eq!(failed.branch.as_deref(), Some("v2"));
+    assert_eq!(failed.last_run, Some(now() - Duration::minutes(2)));
 }
 
 #[test]
@@ -390,7 +411,7 @@ fn an_older_run_shows_past_the_window_only_while_it_runs() {
 
     let latest = web_run(9, PipelineStatus::Success, "v", Duration::minutes(1));
     let b = board_of_runs(web(), &[], vec![latest, waiting(2), running], q());
-    assert_eq!(numbers(&b), [Some(9), Some(1)]);
+    assert_eq!(numbers(&b), [Some(1), Some(9)]);
 
     let b = board_of_runs(web(), &[], vec![waiting(3), waiting(2)], q());
     assert_eq!(numbers(&b), [Some(3)]);
