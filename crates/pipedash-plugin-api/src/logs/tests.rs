@@ -137,6 +137,7 @@ async fn range_reply_starting_elsewhere_or_unmarked_is_refetched_unwritten() {
         "HTTP/1.1 206 Partial Content\r\nContent-Length: 5\r\n\r\nworld",
         "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */3\r\nContent-Length: 0\r\n\r\n",
         "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\n\r\n",
+        "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n",
         "HTTP/1.1 204 No Content\r\n\r\n",
     ] {
         let (outcome, got, restarted, written) = ranged(raw, 5).await;
@@ -177,6 +178,19 @@ async fn range_reply_with_a_server_error_fails() {
         Err(PluginError::ServiceUnavailable { .. })
     ));
     assert!(got.is_empty() && !restarted);
+}
+
+#[tokio::test]
+async fn a_bad_request_without_a_range_still_fails() {
+    let (tx, _rx) = mpsc::channel(16);
+    let mut sink = LogSink::new(tx);
+    let outcome = sink
+        .pipe_resumed(Some(5), |_| async {
+            Ok(serve("HTTP/1.1 400 Bad Request\r\nContent-Length: 6\r\n\r\nbroken").await)
+        })
+        .await;
+    let error = outcome.unwrap_err().to_string();
+    assert!(error.contains("400") && error.contains("broken"), "{error}");
 }
 
 #[tokio::test]

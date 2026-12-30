@@ -340,7 +340,7 @@ impl LogSink {
                 self.pipe(response).await?;
                 Ok(RangedRead::Replaced(self.bytes))
             }
-            206 | 416 => Ok(RangedRead::Refetch),
+            206 | 400 | 416 => Ok(RangedRead::Refetch),
             _ => {
                 check_response(response).await?;
                 Ok(RangedRead::Refetch)
