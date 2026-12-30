@@ -2,8 +2,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use pipedash_plugin_api::config::selected_items;
-use pipedash_plugin_api::support::join_buffered;
-use pipedash_plugin_api::utils::collect_partial;
 use pipedash_plugin_api::*;
 
 use super::BitbucketPlugin;
@@ -175,67 +173,6 @@ impl BitbucketPlugin {
             PaginatedResponse::new(items, params.page, params.page_size, total_count);
         response.has_more = start.saturating_add(response.items.len()) < total_count;
         Ok(response)
-    }
-
-    pub(super) async fn fetch_pipelines_impl(&self) -> PluginResult<Vec<Pipeline>> {
-        let mut results: Vec<_> = match selected_items(&self.config) {
-            Some(mut selected) => {
-                selected.sort_unstable();
-                selected.dedup();
-                let requests: Vec<_> = selected
-                    .iter()
-                    .map(|full_name| self.selected_pipeline(full_name))
-                    .collect();
-                join_buffered(requests, 8).await
-            }
-            None => {
-                let repos = self.fetch_all_repositories().await?;
-                let requests: Vec<_> = repos
-                    .iter()
-                    .map(|repo| self.repository_pipeline(repo))
-                    .collect();
-                join_buffered(requests, 8).await
-            }
-        };
-
-        if let Some(denied) = results
-            .iter()
-            .position(|result| matches!(result, Err(PluginError::AuthenticationFailed(_))))
-        {
-            return results.swap_remove(denied).map(|_| Vec::new());
-        }
-
-        Ok(collect_partial(
-            results,
-            |error| tracing::warn!(%error, item = "repository", "Skipping failed Bitbucket item"),
-        )?
-        .into_iter()
-        .flatten()
-        .collect())
-    }
-
-    async fn selected_pipeline(&self, full_name: &str) -> PluginResult<Option<Pipeline>> {
-        let repo = self.client()?.get_repository(full_name).await?;
-        self.repository_pipeline(&repo).await
-    }
-
-    async fn repository_pipeline(
-        &self, repo: &types::Repository,
-    ) -> PluginResult<Option<Pipeline>> {
-        let client = self.client()?;
-        let pipelines = client
-            .list_pipelines(&repo.workspace.slug, &repo.slug, 1)
-            .await?;
-        let latest = pipelines.first();
-        if latest.is_none()
-            && !client
-                .has_pipelines_file(&repo.workspace.slug, &repo.slug)
-                .await
-                .unwrap_or(true)
-        {
-            return Ok(None);
-        }
-        Ok(Some(mapper::map_pipeline(repo, latest)))
     }
 }
 

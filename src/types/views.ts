@@ -124,9 +124,11 @@ export interface LiveCounts {
   failed: number
 }
 
+export type LiveRow = ViewPipeline & { run_number: number | null }
+
 export interface LiveBoard {
   counts: LiveCounts
-  rows: ViewPipeline[]
+  rows: LiveRow[]
   total: number
   facets: { organizations: string[]; provider_ids: number[] }
   updated_at: string | null

@@ -72,6 +72,7 @@ pub(crate) const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const FETCH_TIMEOUT_MESSAGE: &str = "Connection timeout - provider did not respond";
 const FORCE_FEEDS_MIN_AGE: Duration = Duration::from_secs(15);
 pub(crate) const OVERDUE_RECENT_RUNS: usize = 20;
+const LISTED_RECENT_RUNS: usize = 50;
 pub(crate) const OVERDUE_CONCURRENT_CHECKS: usize = 4;
 
 type RefreshFlight = Shared<BoxFuture<'static, DomainResult<Vec<RefreshResult>>>>;

@@ -47,6 +47,7 @@ use pipedash_plugin_api::{
 pub(crate) const STUB: &str = "stub";
 pub(crate) const STUB_BOUNDED: &str = "stub-bounded";
 pub(crate) const STUB_RETAINING: &str = "stub-retaining";
+pub(crate) const STUB_LISTING: &str = "stub-listing";
 pub(crate) const STUB_FORCE: &str = "stub-force";
 pub(crate) const STUB_PREFIXED: &str = "stub-prefixed";
 pub(crate) const STUB_TOKEN_PREFIXES: [&str; 2] = ["stubtok_", "stub-pat-"];
@@ -140,6 +141,12 @@ impl StubPlugin {
     fn retaining() -> Self {
         let mut plugin = Self::new();
         plugin.metadata.capabilities.retains_run_history = true;
+        plugin
+    }
+
+    fn listing() -> Self {
+        let mut plugin = Self::new();
+        plugin.metadata.capabilities.recent_runs = true;
         plugin
     }
 
@@ -393,6 +400,7 @@ pub(crate) fn registry() -> Arc<PluginRegistry> {
         || Box::new(StubPlugin::retaining()),
         manifest(STUB_RETAINING),
     );
+    registry.register(|| Box::new(StubPlugin::listing()), manifest(STUB_LISTING));
     registry.register(|| Box::new(StubPlugin::force()), manifest(STUB_FORCE));
     registry.register(
         || Box::new(StubPlugin::of(Kind::Options)),

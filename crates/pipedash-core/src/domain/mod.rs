@@ -122,6 +122,7 @@ pub use pipeline_view::{
     LegacyMarks,
     LiveBoard,
     LiveCounts,
+    LiveRow,
     MembershipSource,
     PinKind,
     PinnedBlock,

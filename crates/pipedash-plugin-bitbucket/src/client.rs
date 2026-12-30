@@ -168,6 +168,20 @@ impl BitbucketClient {
         ))
     }
 
+    pub async fn recently_updated_repositories(
+        &self, workspace: &str, member_only: bool,
+    ) -> PluginResult<Vec<Repository>> {
+        let role = if member_only { "role=member&" } else { "" };
+        let page: BitbucketPaginatedResponse<Repository> = self
+            .get_json(&format!(
+                "{}/repositories/{}?{role}pagelen={MAX_PAGELEN}&sort=-updated_on",
+                self.api_url,
+                urlencoding::encode(workspace)
+            ))
+            .await?;
+        Ok(page.values)
+    }
+
     pub async fn get_repository(&self, full_name: &str) -> PluginResult<Repository> {
         let (workspace, slug) = full_name.split_once('/').ok_or_else(|| {
             PluginError::InvalidConfig(format!("Invalid Bitbucket repository: {full_name}"))

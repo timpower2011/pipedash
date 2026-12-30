@@ -4,7 +4,7 @@ import { after, afterEach, type TestContext, test } from 'node:test'
 import { GlobalRegistrator } from '@happy-dom/global-registrator'
 
 import { viewPipelineFixture } from '../../../testing/fixtures'
-import type { LiveBoard, LiveBoardQuery, ViewPipeline } from '../../../types/views'
+import type { LiveBoard, LiveBoardQuery, LiveRow } from '../../../types/views'
 
 GlobalRegistrator.register({ width: 1400, height: 900 })
 
@@ -16,11 +16,14 @@ const { service } = await import('../../../services/service')
 const { fromOf } = await import('../../../components/layout/mobileChrome')
 const { LiveBoardPage } = await import('./LiveBoardPage')
 
-function row(name: string, status: ViewPipeline['status']): ViewPipeline {
-  return viewPipelineFixture({ id: `stub__1__${name}`, name, status, repository: `acme/${name}` })
+function row(name: string, status: LiveRow['status'], run: number | null = null): LiveRow {
+  return {
+    ...viewPipelineFixture({ id: `stub__1__${name}`, name, status, repository: `acme/${name}` }),
+    run_number: run,
+  }
 }
 
-function board(rows: ViewPipeline[], total = rows.length): LiveBoard {
+function board(rows: LiveRow[], total = rows.length): LiveBoard {
   return {
     counts: { running: 1, queued: 0, success: 1, failed: 0 },
     rows,
@@ -42,7 +45,11 @@ function Location() {
   )
 }
 
-function mount(context: TestContext, answer: LiveBoard | Error): LiveBoardQuery[] {
+function mount(
+  context: TestContext,
+  answer: LiveBoard | Error,
+  onViewRun: (pipelineId: string, runNumber: number) => void = () => undefined
+): LiveBoardQuery[] {
   const queries: LiveBoardQuery[] = []
   context.mock.method(service, 'getLiveBoard', async (query: LiveBoardQuery) => {
     queries.push(query)
@@ -56,7 +63,7 @@ function mount(context: TestContext, answer: LiveBoard | Error): LiveBoardQuery[
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter initialEntries={['/live']}>
           <Routes>
-            <Route path="/live" element={<LiveBoardPage providers={[]} />} />
+            <Route path="/live" element={<LiveBoardPage providers={[]} onViewRun={onViewRun} />} />
             <Route path="*" element={null} />
           </Routes>
           <Location />
@@ -91,6 +98,27 @@ test('clicking a row opens the pipeline', async (context) => {
   await waitFor(() =>
     assert.equal(body.getByRole('status', { name: 'Location' }).textContent, '/pipelines/stub__1__deploy')
   )
+})
+
+test('runs of one pipeline are separate rows that open their own run', async (context) => {
+  const opened: [string, number][] = []
+  mount(context, board([row('deploy', 'running', 61), row('deploy', 'success', 60)]), (id, run) => {
+    opened.push([id, run])
+  })
+  const body = within(document.body)
+
+  const older = await body.findByRole('button', { name: 'deploy #60' })
+  assert.ok(body.getByRole('button', { name: 'deploy #61' }))
+  fireEvent.click(older)
+  const [newest] = body.getAllByText('acme/deploy')
+  assert.ok(newest)
+  fireEvent.click(newest)
+
+  assert.deepEqual(opened, [
+    ['stub__1__deploy', 60],
+    ['stub__1__deploy', 61],
+  ])
+  assert.equal(body.getByRole('status', { name: 'Location' }).textContent, '/live')
 })
 
 test('a capped list says how many it shows', async (context) => {

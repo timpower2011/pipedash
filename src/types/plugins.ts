@@ -9,6 +9,7 @@ interface PluginCapabilities {
   sign_in: boolean
   uses_http_proxy: boolean
   async_trigger: boolean
+  recent_runs: boolean
 }
 
 type ConfigFieldType = 'Text' | 'Password' | 'TextArea' | 'Boolean' | 'Select' | 'MultiSelect' | 'Number'

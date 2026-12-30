@@ -56,6 +56,8 @@ pub struct PluginCapabilities {
     pub uses_http_proxy: bool,
     #[serde(default)]
     pub async_trigger: bool,
+    #[serde(default)]
+    pub recent_runs: bool,
 }
 
 #[derive(Debug, Clone, Copy)]

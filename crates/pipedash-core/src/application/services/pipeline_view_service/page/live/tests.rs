@@ -1,4 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{
+    HashMap,
+    HashSet,
+};
 
 use chrono::{
     DateTime,
@@ -8,13 +11,17 @@ use chrono::{
 
 use super::super::Snapshot;
 use super::build_live_board;
-use crate::application::test_support::pipeline;
 use crate::application::test_support::plugins::registry;
+use crate::application::test_support::{
+    pipeline,
+    stub_run,
+};
 use crate::domain::{
     DateRange,
     LiveBoard,
     LiveCounts,
     Pipeline,
+    PipelineRun,
     PipelineStatus,
     PipelineViewQuery,
     ProviderSummary,
@@ -44,6 +51,19 @@ fn ran(name: &str, status: PipelineStatus, ago: Option<Duration>) -> Pipeline {
 }
 
 fn board_with(pipelines: Vec<Pipeline>, hidden: &[&str], q: PipelineViewQuery) -> LiveBoard {
+    board_of_runs(pipelines, hidden, Vec::new(), q)
+}
+
+fn board_of_runs(
+    pipelines: Vec<Pipeline>, hidden: &[&str], runs: Vec<PipelineRun>, q: PipelineViewQuery,
+) -> LiveBoard {
+    let mut by_pipeline: HashMap<String, Vec<PipelineRun>> = HashMap::new();
+    for run in runs {
+        by_pipeline
+            .entry(run.pipeline_id.clone())
+            .or_default()
+            .push(run);
+    }
     let s = Snapshot {
         pipelines,
         providers: vec![provider(1, "Stub One"), provider(2, "Stub Two")],
@@ -55,7 +75,7 @@ fn board_with(pipelines: Vec<Pipeline>, hidden: &[&str], q: PipelineViewQuery) -
         pins: Vec::new(),
         registry: registry(),
     };
-    build_live_board(&s, &q, now())
+    build_live_board(&s, &by_pipeline, &q, now())
 }
 
 fn board(pipelines: Vec<Pipeline>) -> LiveBoard {
@@ -63,7 +83,10 @@ fn board(pipelines: Vec<Pipeline>) -> LiveBoard {
 }
 
 fn ids(b: &LiveBoard) -> Vec<&str> {
-    b.rows.iter().map(|r| r.pipeline.name.as_str()).collect()
+    b.rows
+        .iter()
+        .map(|r| r.pipeline.pipeline.name.as_str())
+        .collect()
 }
 
 fn four() -> Vec<Pipeline> {
@@ -184,7 +207,7 @@ fn cap_never_cuts_active_rows() {
     assert!(b
         .rows
         .iter()
-        .all(|r| r.pipeline.status == PipelineStatus::Running));
+        .all(|r| r.pipeline.pipeline.status == PipelineStatus::Running));
 }
 
 #[test]
@@ -312,4 +335,123 @@ fn several_providers_can_be_picked() {
     assert_eq!(shown(None, vec![1, 2]), 2);
     assert_eq!(shown(Some(1), vec![]), 1);
     assert_eq!(shown(None, vec![7]), 0);
+}
+
+fn web_run(number: i64, status: PipelineStatus, branch: &str, ago: Duration) -> PipelineRun {
+    PipelineRun {
+        status,
+        branch: Some(branch.to_string()),
+        started_at: now() - ago,
+        ..stub_run("stub__1__web", number, 60)
+    }
+}
+
+fn numbers(b: &LiveBoard) -> Vec<Option<i64>> {
+    b.rows.iter().map(|r| r.run_number).collect()
+}
+
+fn web() -> Vec<Pipeline> {
+    vec![ran(
+        "web",
+        PipelineStatus::Success,
+        Some(Duration::minutes(1)),
+    )]
+}
+
+#[test]
+fn every_stored_run_is_its_own_row() {
+    let runs = vec![
+        web_run(3, PipelineStatus::Success, "v3", Duration::minutes(1)),
+        web_run(2, PipelineStatus::Failed, "v2", Duration::minutes(2)),
+        web_run(1, PipelineStatus::Success, "v1", Duration::days(2)),
+    ];
+    let mut pipelines = web();
+    pipelines.push(ran(
+        "app",
+        PipelineStatus::Success,
+        Some(Duration::minutes(3)),
+    ));
+    let b = board_of_runs(pipelines, &[], runs, PipelineViewQuery::default());
+
+    assert_eq!(ids(&b), ["web", "web", "app"]);
+    assert_eq!(numbers(&b), [Some(3), Some(2), None]);
+    assert_eq!((b.counts.success, b.counts.failed, b.total), (2, 1, 3));
+    let second = &b.rows[1].pipeline.pipeline;
+    assert_eq!(second.status, PipelineStatus::Failed);
+    assert_eq!(second.branch.as_deref(), Some("v2"));
+    assert_eq!(second.last_run, Some(now() - Duration::minutes(2)));
+}
+
+#[test]
+fn an_older_run_shows_past_the_window_only_while_it_runs() {
+    let waiting = |number| web_run(number, PipelineStatus::Pending, "v", Duration::days(3));
+    let running = web_run(1, PipelineStatus::Running, "v", Duration::days(4));
+    let q = PipelineViewQuery::default;
+
+    let latest = web_run(9, PipelineStatus::Success, "v", Duration::minutes(1));
+    let b = board_of_runs(web(), &[], vec![latest, waiting(2), running], q());
+    assert_eq!(numbers(&b), [Some(9), Some(1)]);
+
+    let b = board_of_runs(web(), &[], vec![waiting(3), waiting(2)], q());
+    assert_eq!(numbers(&b), [Some(3)]);
+}
+
+#[test]
+fn search_and_status_look_at_each_run() {
+    let runs = || {
+        vec![
+            web_run(
+                2,
+                PipelineStatus::Success,
+                "portal.1.0",
+                Duration::minutes(1),
+            ),
+            web_run(
+                1,
+                PipelineStatus::Failed,
+                "console.2.0",
+                Duration::minutes(2),
+            ),
+        ]
+    };
+    let search = PipelineViewQuery {
+        search: Some("console".to_string()),
+        ..Default::default()
+    };
+    let failed = PipelineViewQuery {
+        statuses: vec![PipelineStatus::Failed],
+        ..Default::default()
+    };
+    for q in [search, failed] {
+        assert_eq!(numbers(&board_of_runs(web(), &[], runs(), q)), [Some(1)]);
+    }
+    let hidden = board_of_runs(
+        web(),
+        &["stub__1__web"],
+        runs(),
+        PipelineViewQuery::default(),
+    );
+    assert!(hidden.rows.is_empty());
+}
+
+#[test]
+fn an_overdue_mark_stays_on_its_own_run() {
+    let slow = web_run(1, PipelineStatus::Running, "v1", Duration::hours(3));
+    let pipeline = Pipeline {
+        overdue_run: Some(slow.id.clone()),
+        ..web().remove(0)
+    };
+    let fresh = web_run(2, PipelineStatus::Running, "v2", Duration::minutes(1));
+    let b = board_of_runs(
+        vec![pipeline],
+        &[],
+        vec![fresh, slow],
+        PipelineViewQuery::default(),
+    );
+    let marked: Vec<bool> = b
+        .rows
+        .iter()
+        .map(|r| r.pipeline.pipeline.overdue_run.is_some())
+        .collect();
+    assert_eq!(marked, [false, true]);
 }

@@ -278,6 +278,43 @@ async fn run_cache_orders_by_the_requested_history_order_on_every_page() {
 }
 
 #[tokio::test]
+async fn provider_runs_are_grouped_newest_first_up_to_the_limit() {
+    let h = Harness::new().await;
+    let mut ids = Vec::new();
+    for name in ["one", "two"] {
+        let mut config = h.config("stub", 30);
+        config.name = name.to_string();
+        let id = h.repository.add_provider(&config).await.unwrap();
+        let web = crate::application::test_support::pipeline(
+            id,
+            "web",
+            crate::domain::PipelineStatus::Success,
+        );
+        h.repository
+            .update_pipelines_cache(id, std::slice::from_ref(&web))
+            .await
+            .unwrap();
+        let runs = [
+            cached_run(&web.id, 1, "2026-12-01T00:00:00Z"),
+            cached_run(&web.id, 3, "2026-12-03T00:00:00Z"),
+            cached_run(&web.id, 2, "2026-12-02T00:00:00Z"),
+        ];
+        h.repository
+            .cache_run_history(&web.id, &runs)
+            .await
+            .unwrap();
+        ids.push((id, web.id));
+    }
+
+    let (id, pipeline_id) = &ids[0];
+    let runs = h.repository.get_provider_runs(*id, 2).await.unwrap();
+
+    assert_eq!(runs.len(), 1);
+    let numbers: Vec<i64> = runs[pipeline_id].iter().map(|run| run.run_number).collect();
+    assert_eq!(numbers, [3, 2]);
+}
+
+#[tokio::test]
 async fn a_failed_token_write_leaves_no_new_provider_behind() {
     let h = Harness::new().await;
     h.token_store.fail_next_store();

@@ -39,6 +39,8 @@ pub struct Repository {
     pub description: Option<String>,
     pub workspace: WorkspaceRef,
     pub links: RepositoryLinks,
+    #[serde(default)]
+    pub updated_on: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

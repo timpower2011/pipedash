@@ -179,8 +179,8 @@ async fn tracking_every_repository_lists_those_with_runs_or_a_pipelines_file() {
             .map(|pipeline| (pipeline.id.as_str(), pipeline.status))
             .collect::<Vec<_>>(),
         [
-            ("ws__repo", PipelineStatus::Success),
-            ("ws__configured", PipelineStatus::Pending)
+            ("ws__configured", PipelineStatus::Pending),
+            ("ws__repo", PipelineStatus::Success)
         ]
     );
 }
@@ -264,13 +264,13 @@ const STEP_EXPIRED: &str = "{71614bd0-6377-4fc4-90bd-92738eafb0c7}";
 const BUILD_LOG: &str = "+ npm ci\nadded 214 packages\n+ npm run build\nbuilt in 9s\n";
 const TEST_LOG: &str = "+ make test\nrunning 3 tests\ntest result: FAILED. 2 passed; 1 failed\n";
 
-struct Reply {
+pub(super) struct Reply {
     status: &'static str,
     headers: Vec<(&'static str, String)>,
     body: String,
 }
 
-fn reply(status: &'static str, body: &str) -> Reply {
+pub(super) fn reply(status: &'static str, body: &str) -> Reply {
     Reply {
         status,
         headers: Vec::new(),
@@ -278,7 +278,7 @@ fn reply(status: &'static str, body: &str) -> Reply {
     }
 }
 
-type Recorded = Arc<tokio::sync::Mutex<Vec<(String, Option<String>)>>>;
+pub(super) type Recorded = Arc<tokio::sync::Mutex<Vec<(String, Option<String>)>>>;
 
 async fn stub(handler: impl Fn(&str, &str) -> Reply + Send + 'static) -> (SocketAddr, Recorded) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -874,7 +874,7 @@ fn repository_listing(
     }
 }
 
-async fn plugin_for(
+pub(super) async fn plugin_for(
     handler: impl Fn(&str, &str) -> Reply + Send + 'static,
 ) -> (BitbucketPlugin, Recorded) {
     let (address, recorded) = stub(handler).await;
