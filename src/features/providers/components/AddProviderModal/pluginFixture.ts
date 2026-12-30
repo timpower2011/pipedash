@@ -40,6 +40,7 @@ export function pluginFixture(overrides: Partial<PluginMetadata> = {}): PluginMe
       sign_in: false,
       uses_http_proxy: false,
       async_trigger: false,
+      recent_runs: false,
     },
     presentation: pluginPresentationFixture(),
     ...overrides,

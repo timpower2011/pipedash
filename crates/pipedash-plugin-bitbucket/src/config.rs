@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use pipedash_plugin_api::config::{
+    bool_value,
     invalid_pipeline_id,
     PIPELINE_ID_SEPARATOR,
 };
@@ -11,6 +12,10 @@ use pipedash_plugin_api::{
     PluginResult,
     StatusSource,
 };
+
+pub(crate) fn follow_all(config: &HashMap<String, String>) -> bool {
+    bool_value(config, "follow_all_repositories")
+}
 
 pub(crate) fn parse_pipeline_id(id: &str) -> PluginResult<(String, String)> {
     let (workspace, rest) = id

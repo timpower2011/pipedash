@@ -321,6 +321,15 @@ impl StubProvider {
         self
     }
 
+    pub(crate) fn listing_recent_runs(mut self) -> Self {
+        self.capabilities.recent_runs = true;
+        self.batching()
+    }
+
+    pub(crate) fn set_runs(&self, runs: Vec<PipelineRun>) {
+        *self.runs.lock().unwrap() = runs;
+    }
+
     pub(crate) fn returning(self, pipelines: Vec<Pipeline>) -> Self {
         *self.pipelines.lock().unwrap() = Ok(pipelines);
         self

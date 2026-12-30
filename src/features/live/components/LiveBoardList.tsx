@@ -5,17 +5,92 @@ import { ProviderIcon } from '../../../components/atoms/ProviderIcon'
 import { PipelineStatusBadge } from '../../../components/common/PipelineStatusBadge'
 import { useNow } from '../../../hooks/useNow'
 import type { ProviderSummary } from '../../../types/providers'
-import type { ViewPipeline } from '../../../types/views'
+import type { LiveRow } from '../../../types/views'
 import { formatRelativeTime } from '../../../utils/formatRelativeTime'
 
 interface LiveBoardListProps {
-  rows: ViewPipeline[]
+  rows: LiveRow[]
   providers: ProviderSummary[]
   linkState: unknown
   onOpen: (to: string) => void
+  onViewRun: (pipelineId: string, runNumber: number) => void
 }
 
-export function LiveBoardList({ rows, providers, linkState, onOpen }: LiveBoardListProps): ReactNode {
+interface RowNameProps {
+  row: LiveRow
+  to: string
+  linkState: unknown
+  onOpen: () => void
+}
+
+function RowName({ row, to, linkState, onOpen }: RowNameProps): ReactNode {
+  const shared = { size: 'sm', fw: 500, c: 'inherit', 'data-testid': 'live-row-name' } as const
+
+  if (row.run_number === null) {
+    return (
+      <Anchor {...shared} component={Link} to={to} state={linkState} onClick={(event) => event.stopPropagation()}>
+        {row.name}
+      </Anchor>
+    )
+  }
+
+  return (
+    <Anchor
+      {...shared}
+      component="button"
+      type="button"
+      ta="left"
+      onClick={(event) => {
+        event.stopPropagation()
+        onOpen()
+      }}
+    >
+      {row.name} #{row.run_number}
+    </Anchor>
+  )
+}
+
+interface LiveBoardRowProps extends Omit<LiveBoardListProps, 'rows'> {
+  row: LiveRow
+  now: number
+}
+
+function LiveBoardRow({ row, now, providers, linkState, onOpen, onViewRun }: LiveBoardRowProps): ReactNode {
+  const provider = providers.find((p) => p.id === row.provider_id)
+  const providerName = provider?.name ?? row.provider_type
+  const to = `/pipelines/${encodeURIComponent(row.id)}`
+  const open = () => (row.run_number === null ? onOpen(to) : onViewRun(row.id, row.run_number))
+
+  return (
+    <Table.Tr style={{ cursor: 'pointer' }} onClick={open}>
+      <Table.Td>
+        <RowName row={row} to={to} linkState={linkState} onOpen={open} />
+      </Table.Td>
+      <Table.Td>
+        <Group gap="xs" wrap="nowrap">
+          <ProviderIcon name={providerName} icon={provider?.icon ?? null} size={20} />
+          <Text size="sm">{providerName}</Text>
+        </Group>
+      </Table.Td>
+      <Table.Td>
+        <Text size="sm">{row.repository}</Text>
+      </Table.Td>
+      <Table.Td>
+        <Text size="sm">{row.branch ?? ''}</Text>
+      </Table.Td>
+      <Table.Td>
+        <PipelineStatusBadge pipeline={row} provider={provider} />
+      </Table.Td>
+      <Table.Td>
+        <Text size="sm" c="dimmed">
+          {row.last_run ? formatRelativeTime(row.last_run, now) : ''}
+        </Text>
+      </Table.Td>
+    </Table.Tr>
+  )
+}
+
+export function LiveBoardList({ rows, ...shared }: LiveBoardListProps): ReactNode {
   const now = useNow(30_000)
 
   return (
@@ -31,49 +106,9 @@ export function LiveBoardList({ rows, providers, linkState, onOpen }: LiveBoardL
         </Table.Tr>
       </Table.Thead>
       <Table.Tbody>
-        {rows.map((row) => {
-          const provider = providers.find((p) => p.id === row.provider_id)
-          const to = `/pipelines/${encodeURIComponent(row.id)}`
-
-          return (
-            <Table.Tr key={row.id} style={{ cursor: 'pointer' }} onClick={() => onOpen(to)}>
-              <Table.Td>
-                <Anchor
-                  component={Link}
-                  to={to}
-                  state={linkState}
-                  size="sm"
-                  fw={500}
-                  c="inherit"
-                  data-testid="live-row-name"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  {row.name}
-                </Anchor>
-              </Table.Td>
-              <Table.Td>
-                <Group gap="xs" wrap="nowrap">
-                  <ProviderIcon name={provider?.name ?? row.provider_type} icon={provider?.icon ?? null} size={20} />
-                  <Text size="sm">{provider?.name ?? row.provider_type}</Text>
-                </Group>
-              </Table.Td>
-              <Table.Td>
-                <Text size="sm">{row.repository}</Text>
-              </Table.Td>
-              <Table.Td>
-                <Text size="sm">{row.branch ?? ''}</Text>
-              </Table.Td>
-              <Table.Td>
-                <PipelineStatusBadge pipeline={row} provider={provider} />
-              </Table.Td>
-              <Table.Td>
-                <Text size="sm" c="dimmed">
-                  {row.last_run ? formatRelativeTime(row.last_run, now) : ''}
-                </Text>
-              </Table.Td>
-            </Table.Tr>
-          )
-        })}
+        {rows.map((row) => (
+          <LiveBoardRow key={`${row.id}#${row.run_number ?? ''}`} row={row} now={now} {...shared} />
+        ))}
       </Table.Tbody>
     </Table>
   )

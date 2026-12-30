@@ -22,7 +22,12 @@ function pick<T>(list: T[], value: T, selected: boolean): T[] {
   return selected ? [...rest, value] : rest
 }
 
-export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): ReactNode {
+interface LiveBoardPageProps {
+  providers: ProviderSummary[]
+  onViewRun: (pipelineId: string, runNumber: number) => void
+}
+
+export function LiveBoardPage({ providers, onViewRun }: LiveBoardPageProps): ReactNode {
   const navigate = useNavigate()
   const location = useLocation()
   const linkState = pushState(location.pathname, location.search, location.state)
@@ -113,6 +118,7 @@ export function LiveBoardPage({ providers }: { providers: ProviderSummary[] }): 
           providers={providers}
           linkState={linkState}
           onOpen={(to) => navigate(to, { state: linkState })}
+          onViewRun={onViewRun}
         />
       )}
       {data && data.total > data.rows.length && (

@@ -10,6 +10,7 @@ mod snapshot;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use chrono::Utc;
@@ -22,6 +23,7 @@ use crate::domain::{
     DomainResult,
     LiveBoard,
     PipelineMenuSnapshot,
+    PipelineRun,
     PipelineView,
     PipelineViewPage,
     PipelineViewQuery,
@@ -38,6 +40,8 @@ use crate::infrastructure::database::{
     Repository,
 };
 use crate::infrastructure::ConfigState;
+
+const LIVE_RUNS_PER_PROVIDER: usize = 5000;
 
 pub struct PipelineViewService {
     views: PipelineViewRepository,
@@ -81,7 +85,33 @@ impl PipelineViewService {
     pub async fn live_board(&self, query: PipelineViewQuery) -> DomainResult<LiveBoard> {
         let mut snapshot = self.snapshot().await?;
         self.presenter.pipelines(&mut snapshot.pipelines).await?;
-        Ok(page::live::build_live_board(&snapshot, &query, Utc::now()))
+        let runs = self.listed_runs(&snapshot).await?;
+        Ok(page::live::build_live_board(
+            &snapshot,
+            &runs,
+            &query,
+            Utc::now(),
+        ))
+    }
+
+    async fn listed_runs(
+        &self, snapshot: &page::Snapshot,
+    ) -> DomainResult<HashMap<String, Vec<PipelineRun>>> {
+        let mut runs = HashMap::new();
+        for provider in &snapshot.providers {
+            let lists_runs = snapshot
+                .registry
+                .get(&provider.provider_type)
+                .is_some_and(|plugin| plugin.metadata().capabilities.recent_runs);
+            if lists_runs {
+                runs.extend(
+                    self.repository
+                        .get_provider_runs(provider.id, LIVE_RUNS_PER_PROVIDER)
+                        .await?,
+                );
+            }
+        }
+        Ok(runs)
     }
 
     pub async fn version_board(&self, query: VersionQuery) -> DomainResult<VersionBoard> {

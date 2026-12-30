@@ -12,6 +12,7 @@ use super::{
     PipelineService,
     FETCH_TIMEOUT,
     FETCH_TIMEOUT_MESSAGE,
+    LISTED_RECENT_RUNS,
 };
 use crate::application::fetch_scheduler::{
     ClaimKind,
@@ -26,8 +27,11 @@ use crate::domain::{
     DomainError,
     DomainResult,
     Pipeline,
+    PipelineRun,
 };
 use crate::event::CoreEvent;
+
+type RecentRuns = HashMap<String, Vec<PipelineRun>>;
 
 struct Applied {
     pipelines: Vec<Pipeline>,
@@ -75,12 +79,18 @@ impl PipelineService {
             Ok(fetched) => fetched,
             Err(_) => Err(DomainError::Timeout(FETCH_TIMEOUT_MESSAGE.to_string())),
         };
+        let recent = match &fetched {
+            Ok(pipelines) => listed_recent_runs(&lease, pipelines).await,
+            Err(_) => RecentRuns::new(),
+        };
         drop(permit);
 
         let mut claim = Some(claim);
         let committed = self
             .provider_service
-            .commit(&lease, || self.commit_fetch(&lease, fetched, &mut claim))
+            .commit(&lease, || {
+                self.commit_fetch(&lease, fetched, recent, &mut claim)
+            })
             .await;
         let result = match committed {
             Some(result) => result,
@@ -139,12 +149,12 @@ impl PipelineService {
     }
 
     async fn commit_fetch(
-        &self, lease: &ProviderLease, fetched: DomainResult<Vec<Pipeline>>,
+        &self, lease: &ProviderLease, fetched: DomainResult<Vec<Pipeline>>, recent: RecentRuns,
         claim: &mut Option<FetchClaim>,
     ) -> FetchResult {
         let id = lease.id;
         let applied = match fetched {
-            Ok(pipelines) => self.apply_pipelines(lease, pipelines).await,
+            Ok(pipelines) => self.apply_pipelines(lease, pipelines, recent).await,
             Err(error) => Err(error),
         };
         match &applied {
@@ -182,7 +192,7 @@ impl PipelineService {
     }
 
     async fn apply_pipelines(
-        &self, lease: &ProviderLease, pipelines: Vec<Pipeline>,
+        &self, lease: &ProviderLease, pipelines: Vec<Pipeline>, recent: RecentRuns,
     ) -> DomainResult<Applied> {
         let id = lease.id;
         let mut pipelines = self.mark_timing(pipelines);
@@ -212,6 +222,8 @@ impl PipelineService {
                 }
             }
         }
+        self.store_recent_runs(lease, &pipelines, &changed_ids, recent)
+            .await;
         let current: std::collections::HashSet<&str> = pipelines
             .iter()
             .map(|pipeline| pipeline.id.as_str())
@@ -239,6 +251,27 @@ impl PipelineService {
             failed,
             finished,
         })
+    }
+
+    async fn store_recent_runs(
+        &self, lease: &ProviderLease, pipelines: &[Pipeline], changed_ids: &[String],
+        mut recent: RecentRuns,
+    ) {
+        for pipeline in pipelines {
+            let Some(runs) = recent.remove(&pipeline.id) else {
+                continue;
+            };
+            if let Err(e) = self
+                .merge_run_cache(lease.provider.as_ref(), pipeline, &runs)
+                .await
+            {
+                tracing::warn!(pipeline_id = %pipeline.id, error = %e, "Failed to store recent runs");
+                continue;
+            }
+            if changed_ids.contains(&pipeline.id) {
+                self.spawn_metrics(lease.clone(), pipeline.id.clone(), Some(runs));
+            }
+        }
     }
 
     async fn emit_fetch_events(&self, id: i64, applied: Applied) {
@@ -285,6 +318,24 @@ impl PipelineService {
             }
         }
     }
+}
+
+async fn listed_recent_runs(lease: &ProviderLease, pipelines: &[Pipeline]) -> RecentRuns {
+    if !lease.provider.capabilities().recent_runs {
+        return RecentRuns::new();
+    }
+    let ids: Vec<String> = pipelines.iter().map(|p| p.id.clone()).collect();
+    let listed = timeout(
+        FETCH_TIMEOUT,
+        lease.provider.fetch_recent_runs(&ids, LISTED_RECENT_RUNS),
+    )
+    .await
+    .unwrap_or_else(|_| Err(DomainError::Timeout(FETCH_TIMEOUT_MESSAGE.to_string())));
+
+    listed.unwrap_or_else(|e| {
+        tracing::warn!(provider_id = lease.id, error = %e, "Failed to list recent runs");
+        RecentRuns::new()
+    })
 }
 
 pub(super) fn failed_outcome(error: &DomainError) -> Outcome {

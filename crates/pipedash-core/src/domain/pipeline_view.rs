@@ -259,9 +259,16 @@ pub struct LiveCounts {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LiveRow {
+    #[serde(flatten)]
+    pub pipeline: ViewPipeline,
+    pub run_number: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveBoard {
     pub counts: LiveCounts,
-    pub rows: Vec<ViewPipeline>,
+    pub rows: Vec<LiveRow>,
     pub total: usize,
     pub facets: ViewFacets,
     pub updated_at: Option<DateTime<Utc>>,

@@ -2,9 +2,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::PipelineViewService;
+use crate::application::test_support::plugins::STUB_LISTING;
 use crate::application::test_support::{
     pipeline,
+    stub_run,
     Harness,
+    StubProvider,
 };
 use crate::domain::{
     CreateViewInput,
@@ -710,4 +713,37 @@ async fn pipeline_view_rules_drop_a_removed_provider_and_stay_editable() {
         .unwrap();
     assert_eq!(edited.rules.provider_ids, vec![kept]);
     assert_eq!(edited.rules.name_contains.as_deref(), Some("deploy"));
+}
+
+#[tokio::test]
+async fn refreshed_runs_reach_the_live_board_only_for_plugins_that_list_them() {
+    let h = Harness::new().await;
+    let views = service(&h);
+    for (provider_type, expected) in [(STUB_LISTING, vec![Some(2), Some(1)]), ("stub", vec![None])]
+    {
+        let mut config = h.config(provider_type, 30);
+        config.provider_type = provider_type.to_string();
+        let id = h.repository.add_provider(&config).await.unwrap();
+        let mut web = pipeline(id, "web", PipelineStatus::Success);
+        web.last_run = Some(chrono::Utc::now());
+        let mut runs = [1, 2].map(|n| stub_run(&web.id, n, 60)).to_vec();
+        runs.reverse();
+        let stub = StubProvider::new(id).returning(vec![web]).with_runs(runs);
+        h.stubs.queue(match provider_type {
+            STUB_LISTING => stub.listing_recent_runs(),
+            _ => stub,
+        });
+        h.fetch_directly(id).await;
+
+        let board = views
+            .live_board(PipelineViewQuery {
+                provider_ids: vec![id],
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let numbers: Vec<_> = board.rows.iter().map(|row| row.run_number).collect();
+        assert_eq!(numbers, expected, "{provider_type}");
+    }
+    h.pipeline_service.settle().await;
 }

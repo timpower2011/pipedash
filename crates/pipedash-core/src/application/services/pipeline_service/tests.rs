@@ -1040,6 +1040,58 @@ async fn a_changed_pipeline_clears_its_run_cache_unless_the_plugin_retains_histo
 }
 
 #[tokio::test]
+async fn a_refresh_stores_the_recent_runs_a_plugin_lists() {
+    let h = Harness::with_metrics().await;
+    let (id, stub) = h
+        .add_stub(|id| {
+            let runs = [2, 1].map(|n| stub_run(&format!("stub__{id}__web"), n, 60));
+            StubProvider::new(id)
+                .listing_recent_runs()
+                .with_runs(runs.to_vec())
+        })
+        .await;
+    let pipeline_id = format!("stub__{id}__web");
+    h.metrics
+        .as_ref()
+        .unwrap()
+        .update_pipeline_config(&pipeline_id, true, 30)
+        .await
+        .unwrap();
+    h.fetch_directly(id).await;
+    assert_eq!(cached_numbers(&h, &pipeline_id).await, [2, 1]);
+
+    let mut older_finished = stub_run(&pipeline_id, 1, 60);
+    older_finished.status = PipelineStatus::Failed;
+    stub.set_runs(vec![stub_run(&pipeline_id, 2, 60), older_finished]);
+    h.fetch_directly(id).await;
+    let stored = h
+        .repository
+        .get_cached_run(&pipeline_id, 1)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.status, PipelineStatus::Failed);
+
+    stub.set_pipelines(vec![pipeline(id, "web", PipelineStatus::Failed)]);
+    stub.set_runs([3, 2, 1].map(|n| stub_run(&pipeline_id, n, 60)).to_vec());
+    h.fetch_directly(id).await;
+    assert_eq!(cached_numbers(&h, &pipeline_id).await, [3, 2, 1]);
+    assert_eq!(stub.history_fetch_count(), 0);
+    h.pipeline_service.settle().await;
+    assert!(stored_metrics(&h, &pipeline_id).await > 0);
+}
+
+#[tokio::test]
+async fn a_refresh_asks_only_listing_plugins_for_recent_runs() {
+    let h = Harness::new().await;
+    let (id, stub) = h.add_stub(|id| StubProvider::new(id).batching()).await;
+
+    h.fetch_directly(id).await;
+
+    assert_eq!(stub.batch_fetch_count(), 0);
+}
+
+#[tokio::test]
 async fn reselected_pipelines_load_new_runs_without_clearing_history_manually() {
     let h = Harness::new().await;
     let (id, stub) = h

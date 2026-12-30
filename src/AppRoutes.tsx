@@ -108,7 +108,7 @@ export function AppRoutes({
         path="/live"
         element={
           <LazyRoute>
-            <LiveBoardPage providers={providers} />
+            <LiveBoardPage providers={providers} onViewRun={onViewRun} />
           </LazyRoute>
         }
       />

@@ -1,4 +1,8 @@
-use std::collections::BTreeSet;
+use std::borrow::Cow;
+use std::collections::{
+    BTreeSet,
+    HashMap,
+};
 
 use chrono::{
     DateTime,
@@ -14,9 +18,13 @@ use crate::domain::{
     DateRange,
     LiveBoard,
     LiveCounts,
+    LiveRow,
+    Pipeline,
+    PipelineRun,
     PipelineStatus,
     PipelineViewQuery,
     ViewFacets,
+    ViewPipeline,
 };
 
 const MAX_ROWS: usize = 200;
@@ -25,11 +33,69 @@ fn is_active(status: &PipelineStatus) -> bool {
     matches!(status, PipelineStatus::Running | PipelineStatus::Pending)
 }
 
-fn in_window(item: &Item<'_>, cutoff: Option<DateTime<Utc>>) -> bool {
-    let p = item.pipeline;
-    is_active(&p.status)
-        || p.last_run
-            .is_some_and(|last| cutoff.is_none_or(|cutoff| last >= cutoff))
+struct Entry<'a> {
+    index: usize,
+    pipeline: Cow<'a, Pipeline>,
+    run_number: Option<i64>,
+    newest: bool,
+}
+
+impl Entry<'_> {
+    fn in_window(&self, cutoff: Option<DateTime<Utc>>) -> bool {
+        let status = &self.pipeline.status;
+        *status == PipelineStatus::Running
+            || (self.newest && is_active(status))
+            || self
+                .pipeline
+                .last_run
+                .is_some_and(|last| cutoff.is_none_or(|cutoff| last >= cutoff))
+    }
+}
+
+fn run_entry<'a>(index: usize, pipeline: &Pipeline, run: &PipelineRun, newest: bool) -> Entry<'a> {
+    let own = |marked: &Option<String>| marked.clone().filter(|id| *id == run.id);
+    Entry {
+        index,
+        pipeline: Cow::Owned(Pipeline {
+            status: run.status.clone(),
+            last_run: Some(run.started_at),
+            branch: run.branch.clone(),
+            overdue_run: own(&pipeline.overdue_run),
+            stuck_queue_run: own(&pipeline.stuck_queue_run),
+            cadence: pipeline.cadence.filter(|_| newest),
+            ..pipeline.clone()
+        }),
+        run_number: Some(run.run_number),
+        newest,
+    }
+}
+
+fn entries<'a>(
+    index: usize, item: &Item<'a>, runs: &HashMap<String, Vec<PipelineRun>>,
+) -> Vec<Entry<'a>> {
+    match runs.get(&item.pipeline.id) {
+        Some(runs) if !runs.is_empty() => runs
+            .iter()
+            .enumerate()
+            .map(|(age, run)| run_entry(index, item.pipeline, run, age == 0))
+            .collect(),
+        _ => vec![Entry {
+            index,
+            pipeline: Cow::Borrowed(item.pipeline),
+            run_number: None,
+            newest: true,
+        }],
+    }
+}
+
+fn matches(base: &Filters, item: &Item<'_>, entry: &Entry<'_>) -> bool {
+    base.matches(&Item {
+        pipeline: &entry.pipeline,
+        provider: item.provider,
+        organization: item.organization.clone(),
+        repo: item.repo.clone(),
+        hidden: item.hidden,
+    })
 }
 
 fn tally(counts: &mut LiveCounts, status: &PipelineStatus) {
@@ -59,7 +125,8 @@ fn facets(ctx: &Context<'_>) -> ViewFacets {
 }
 
 pub(in crate::application::services::pipeline_view_service) fn build_live_board(
-    s: &Snapshot, q: &PipelineViewQuery, now: DateTime<Utc>,
+    s: &Snapshot, runs: &HashMap<String, Vec<PipelineRun>>, q: &PipelineViewQuery,
+    now: DateTime<Utc>,
 ) -> LiveBoard {
     let ctx = Context::new(s);
     let base = Filters::new(
@@ -77,34 +144,40 @@ pub(in crate::application::services::pipeline_view_service) fn build_live_board(
     });
 
     let mut counts = LiveCounts::default();
-    let mut rows: Vec<usize> = Vec::new();
+    let mut rows: Vec<Entry<'_>> = Vec::new();
     for (index, item) in ctx.items.iter().enumerate() {
-        if item.hidden || !base.matches(item) || !in_window(item, cutoff) {
+        if item.hidden {
             continue;
         }
-        let status = &item.pipeline.status;
-        tally(&mut counts, status);
-        if q.statuses.is_empty() || q.statuses.contains(status) {
-            rows.push(index);
+        for entry in entries(index, item, runs) {
+            if !entry.in_window(cutoff) || !matches(&base, item, &entry) {
+                continue;
+            }
+            let status = &entry.pipeline.status;
+            tally(&mut counts, status);
+            if q.statuses.is_empty() || q.statuses.contains(status) {
+                rows.push(entry);
+            }
         }
     }
 
     rows.sort_by(|a, b| {
-        let (pa, pb) = (ctx.items[*a].pipeline, ctx.items[*b].pipeline);
+        let (pa, pb) = (&a.pipeline, &b.pipeline);
         pa.last_run
             .is_some()
             .cmp(&pb.last_run.is_some())
             .then_with(|| pb.last_run.cmp(&pa.last_run))
             .then_with(|| natural_cmp(&pa.name, &pb.name))
+            .then_with(|| b.run_number.cmp(&a.run_number))
     });
     let total = rows.len();
     let active = rows
         .iter()
-        .filter(|i| is_active(&ctx.items[**i].pipeline.status))
+        .filter(|row| is_active(&row.pipeline.status))
         .count();
     let mut finished_left = MAX_ROWS.saturating_sub(active);
-    rows.retain(|i| {
-        if is_active(&ctx.items[*i].pipeline.status) {
+    rows.retain(|row| {
+        if is_active(&row.pipeline.status) {
             return true;
         }
         let keep = finished_left > 0;
@@ -114,7 +187,16 @@ pub(in crate::application::services::pipeline_view_service) fn build_live_board(
 
     LiveBoard {
         counts,
-        rows: rows.into_iter().map(|i| ctx.view_pipeline(i)).collect(),
+        rows: rows
+            .into_iter()
+            .map(|row| LiveRow {
+                run_number: row.run_number,
+                pipeline: ViewPipeline {
+                    pipeline: row.pipeline.into_owned(),
+                    ..ctx.view_pipeline(row.index)
+                },
+            })
+            .collect(),
         total,
         facets: facets(&ctx),
         updated_at: ctx

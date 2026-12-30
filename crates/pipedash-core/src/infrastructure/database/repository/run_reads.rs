@@ -67,6 +67,35 @@ impl Repository {
             .await
     }
 
+    pub async fn get_provider_runs(
+        &self, provider_id: i64, limit: usize,
+    ) -> DomainResult<HashMap<String, Vec<PipelineRun>>> {
+        let sql = format!(
+            "SELECT run_data FROM run_history_cache
+             WHERE pipeline_id IN (SELECT id FROM pipelines_cache WHERE provider_id = {})
+             ORDER BY {}
+             LIMIT {}",
+            self.cache_pool.placeholder(1),
+            run_order(RunHistoryOrder::StartedAt),
+            self.cache_pool.placeholder(2)
+        );
+        let rows = on_pool!(&self.cache_pool, p => sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql))
+            .bind(provider_id)
+            .bind(limit as i64)
+            .fetch_all(p)
+            .await
+            .map_err(db_err))?;
+
+        let mut runs: HashMap<String, Vec<PipelineRun>> = HashMap::new();
+        for run in rows
+            .iter()
+            .filter_map(|json| serde_json::from_str::<PipelineRun>(json).ok())
+        {
+            runs.entry(run.pipeline_id.clone()).or_default().push(run);
+        }
+        Ok(runs)
+    }
+
     pub async fn get_cached_run(
         &self, pipeline_id: &str, run_number: i64,
     ) -> DomainResult<Option<PipelineRun>> {

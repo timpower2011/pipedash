@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use pipedash_plugin_api::config::selected_items;
 use pipedash_plugin_api::support::{
     resume_position,
     string_parameter,
@@ -15,7 +16,9 @@ use crate::{
     types,
 };
 
+mod activity;
 mod catalog;
+mod refresh;
 mod repo_cache;
 
 const REPO_CACHE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
@@ -32,7 +35,8 @@ plugin_struct!(
     client::BitbucketClient,
     metadata::create_metadata();
     status_source: Option<StatusSource> = None,
-    repo_cache: repo_cache::RepoCache = repo_cache::RepoCache::new(REPO_CACHE_TTL)
+    repo_cache: repo_cache::RepoCache = repo_cache::RepoCache::new(REPO_CACHE_TTL),
+    activity: activity::Activity = activity::Activity::default()
 );
 
 plugin_impl!(BitbucketPlugin [
@@ -43,7 +47,19 @@ plugin_impl!(BitbucketPlugin [
     fetch_available_pipelines,
     fetch_available_pipelines_filtered,
     fetch_pipelines,
+    fetch_recent_runs,
 ] {
+    fn selection_required(&self, config: &HashMap<String, String>) -> bool {
+        !config::follow_all(config)
+    }
+
+    fn configured_repositories(&self, config: &HashMap<String, String>) -> Vec<String> {
+        if config::follow_all(config) {
+            return Vec::new();
+        }
+        selected_items(config).unwrap_or_default()
+    }
+
     fn initialize(
         &mut self, _provider_id: i64, config: HashMap<String, String>,
         http_client: Option<std::sync::Arc<reqwest::Client>>,
@@ -64,6 +80,7 @@ plugin_impl!(BitbucketPlugin [
         self.client = Some(client::BitbucketClient::new(client, api_url, auth_value));
         self.config = config;
         self.repo_cache = repo_cache::RepoCache::new(REPO_CACHE_TTL);
+        self.activity = activity::Activity::default();
 
         Ok(())
     }
@@ -208,6 +225,8 @@ plugin_impl!(BitbucketPlugin [
         client
             .trigger_pipeline(&workspace, &repo_slug, request)
             .await?;
+        self.activity
+            .check_soon(&format!("{workspace}/{repo_slug}"));
 
         Ok(TriggerResult::default())
     }

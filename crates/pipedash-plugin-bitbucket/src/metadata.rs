@@ -9,7 +9,10 @@ pub fn create_metadata() -> PluginMetadata {
             "Bitbucket Pipelines",
             create_config_schema(),
             schema::create_table_schema(),
-            PluginCapabilities::standard(),
+            PluginCapabilities {
+                recent_runs: true,
+                ..PluginCapabilities::standard()
+            },
         )
         .with_permissions(create_required_permissions())
         .with_features(create_features())
@@ -31,6 +34,17 @@ fn create_config_schema() -> ConfigSchema {
                     "Bitbucket API token with Repository:Read, Workspace:Read, and Pipelines:Read/Write scopes",
                 )
                 .required(),
+        )
+        .add_field(
+            ConfigField::boolean(
+                "follow_all_repositories",
+                ConfigSection::Settings,
+                "Follow all repositories",
+            )
+            .description(
+                "Monitor every repository you can read once it has a pipeline run, new ones included. Turn off to restore manual selection.",
+            )
+            .default_bool(false),
         )
 }
 

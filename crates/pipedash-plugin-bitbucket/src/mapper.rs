@@ -72,6 +72,10 @@ pub(crate) fn steps_to_log_nodes(steps: &[types::PipelineStep]) -> Vec<LogNode> 
         .collect()
 }
 
+pub(crate) fn pipeline_id(repo: &types::Repository) -> String {
+    format!("{}__{}", repo.workspace.slug, repo.slug)
+}
+
 pub(crate) fn map_pipeline(
     repo: &types::Repository, latest_pipeline: Option<&types::Pipeline>,
 ) -> Pipeline {
@@ -90,7 +94,7 @@ pub(crate) fn map_pipeline(
     metadata.insert("repo_slug".to_string(), serde_json::json!(repo.slug));
 
     Pipeline {
-        id: format!("{}__{}", repo.workspace.slug, repo.slug),
+        id: pipeline_id(repo),
         name: repo.name.clone(),
         status,
         last_run,
